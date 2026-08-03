@@ -60,15 +60,14 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
                 raise PermissionDenied("You can only update OAs assigned to you.")
 
         serializer.save()
+        
+    # apps/orders/views.py - OrderAcknowledgementViewSet.initialize method
 
     @action(detail=False, methods=['post'], url_path='initialize')
     @transaction.atomic
     def initialize(self, request):
         """
         Called when user clicks Generate OA on a quotation.
-        - If OA already exists for this quotation, return it.
-        - Otherwise create a new PENDING OA pre-filled from quotation data.
-        Returns: { id, status, oa }
         """
         quotation_id = request.data.get("quotation")
         if not quotation_id:
@@ -100,10 +99,6 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
             raise ValidationError({"quotation": "Quotation must be approved before creating OA."})
 
         # ── Build line items ──────────────────────────────────────────────────
-        # QuotationLineItem snapshot fields:
-        #   product_name_snapshot, description_snapshot, hsn_snapshot, unit_snapshot
-        # Other fields: job_code, customer_part_no, part_no, quantity,
-        #               unit_price, tax_percent, tax_group_code, line_total, tax_amount
         line_items_to_create = []
         sub_total = 0.0
         total_tax = 0.0
@@ -159,16 +154,19 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         # ── Transport details ─────────────────────────────────────────────────
         order_num = f"OD{quotation.quotation_number.replace('QT', '')}"
+        
+        # Get PO date from quotation
+        po_date_str = str(quotation.po_date) if quotation.po_date else ""
 
         transport_details = {
             "order_number":          order_num,
             "order_book_number":     order_num,
             "order_type":            "std.mfg.comp",
-            "order_date":            "",
+            "order_date":            po_date_str,  # PO date becomes order date
             "quote_date":            str(quotation.created_at.date()) if quotation.created_at else "",
             "customer_po_number":    quotation.po_number or "NA",
-            "po_date":               "",
-            "delivery_date":         "",
+            "po_date":               po_date_str,  # ← ADD THIS - Store PO date explicitly
+            "expected_delivery_date": "",
             "division":              "LQP",
             "project_type":          "",
             "mode_of_transport":     "By Road",

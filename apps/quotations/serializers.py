@@ -243,10 +243,12 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
         return quotation
 
     def update(self, instance, validated_data):
-
         line_items_data = validated_data.pop("line_items", None)
         terms_data = validated_data.pop("terms", None)
         followups_data = validated_data.pop("follow_ups", None)
+
+        # Make sure po_date is included in the update
+        # The validated_data already contains po_date if sent
 
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
