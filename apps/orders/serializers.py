@@ -167,12 +167,22 @@ class OrderAcknowledgementSerializer(
         return sub_total, total_tax, sub_total + total_tax
 
     def to_representation(self, instance):
-        """Override to always show latest PO number from quotation"""
+        """Override to always show latest PO date and number from quotation"""
         data = super().to_representation(instance)
 
-        # Override customer_po_number in transport_details with live quotation.po_number
+        # Always show latest PO number from quotation
         if instance.quotation and data.get('transport_details'):
+            # Update PO number
             data['transport_details']['customer_po_number'] = instance.quotation.po_number or "NA"
+            
+            # Update PO date from quotation (if not already in transport_details)
+            if instance.quotation.po_date:
+                po_date_str = str(instance.quotation.po_date)
+                # Always set to latest from quotation
+                data['transport_details']['po_date'] = po_date_str
+                # Also update order_date if it's empty or matches the default
+                if not data['transport_details'].get('order_date') or data['transport_details'].get('order_date') == '':
+                    data['transport_details']['order_date'] = po_date_str
 
         # If commercial_terms is None, serialize the quotation's terms as fallback
         if not data.get('commercial_terms') and instance.quotation and hasattr(instance.quotation, 'terms') and instance.quotation.terms:

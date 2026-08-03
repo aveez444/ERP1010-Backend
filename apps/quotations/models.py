@@ -35,6 +35,7 @@ class Quotation(TenantModelMixin):
     )
 
     po_number = models.CharField(max_length=100, blank=True)
+    po_date = models.DateField(null=True, blank=True)
     valid_till_date = models.DateField(null=True, blank=True)
     expires_at = models.DateField(null=True, blank=True)
 
