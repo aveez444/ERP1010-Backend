@@ -202,6 +202,9 @@ class QuotationTerms(models.Model):
     late_delivery_charges = models.CharField(max_length=255, blank=True)
     country_origin_material_certs = models.CharField(max_length=255, blank=True)
 
+    # ── 21) Escalation Metrics — list of {name, phone} contacts ──
+    escalation_metrics = models.JSONField(default=list, blank=True)
+
     # ── Existing quotation-stage-only fields (unchanged) ──
     validity = models.TextField(blank=True)
     decision_expected = models.CharField(max_length=100, blank=True)

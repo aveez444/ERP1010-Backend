@@ -770,38 +770,6 @@
 
 
   <!-- PAGE BREAK: Bank details on new page -->
-  <div class="page-break-before"></div>
-
-  <!-- BANK DETAILS -->
-  {% if bank_name or bank_account_number or bank_ifsc %}
-  <div class="bank-box">
-    <div class="bank-title">BANK DETAILS</div>
-    <div class="bank-grid">
-      <div class="bank-row">
-        {% if bank_name %}
-        <div class="bank-item"><div class="bank-label">Bank Name</div><div class="bank-value">{{ bank_name }}</div></div>
-        {% endif %}
-        {% if bank_account_name %}
-        <div class="bank-item"><div class="bank-label">A/C Name</div><div class="bank-value">{{ bank_account_name }}</div></div>
-        {% endif %}
-        {% if bank_branch %}
-        <div class="bank-item"><div class="bank-label">Branch</div><div class="bank-value">{{ bank_branch }}</div></div>
-        {% endif %}
-      </div>
-      <div class="bank-row">
-        {% if bank_account_number %}
-        <div class="bank-item"><div class="bank-label">A/C Number</div><div class="bank-value">{{ bank_account_number }}</div></div>
-        {% endif %}
-        {% if bank_ifsc %}
-        <div class="bank-item"><div class="bank-label">IFSC Code</div><div class="bank-value">{{ bank_ifsc }}</div></div>
-        {% endif %}
-        {% if bank_micr %}
-        <div class="bank-item"><div class="bank-label">MICR Code</div><div class="bank-value">{{ bank_micr }}</div></div>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-  {% endif %}
 
   <!-- CLARIFICATION SECTION -->
   <div class="pre-clarification-spacer"></div>

@@ -1,5 +1,8 @@
 # apps/documents/views.py
 
+import base64
+from pathlib import Path
+
 from django.http import Http404, StreamingHttpResponse
 from django.template.loader import render_to_string
 from rest_framework.permissions import IsAuthenticated
@@ -16,6 +19,42 @@ from apps.orders.models import OrderAcknowledgement
 from apps.accounts.models import TenantUser
 from .models import TenantLetterhead
 from .pdf_engine import generate_quotation_pdf, split_gst, amount_in_words
+
+
+_LOGO_PATH     = Path(__file__).resolve().parent / 'assets' / 'logo.jpeg'
+_TUV_LOGO_PATH = Path(__file__).resolve().parent / 'assets' / 'tuv_logo.png'
+
+
+def _logo_data_uri() -> str:
+    """Read the bundled quotation logo and return it as a base64 data URI."""
+    try:
+        with _LOGO_PATH.open('rb') as fh:
+            encoded = base64.b64encode(fh.read()).decode('ascii')
+        return f'data:image/jpeg;base64,{encoded}'
+    except OSError:
+        return ''
+
+
+def _tuv_logo_bytes() -> bytes | None:
+    """Raw bytes of the TUV certification badge, or None if unreadable."""
+    try:
+        with _TUV_LOGO_PATH.open('rb') as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+# Placement of the TUV badge on page 1, in millimetres from the page's
+# top-left corner: (x0, y0, x1, y1).
+#
+# Measured off the rendered composite of the tenant letterhead:
+#   • the bordered header box spans y 20.4mm .. 57.7mm
+#   • the Steam Equipments logo sits at x 7..57mm, y 23..39mm
+#   • the company address block starts at x≈135.7mm
+# The badge is centred in the blank strip between them (centre x≈97mm) and
+# vertically aligned with the logo (centre y≈33mm), 20mm tall. The PNG is
+# 643x576 (aspect 1.116), so 20mm tall ≈ 22.3mm wide.
+TUV_BADGE_RECT_MM = (85.85, 25.5, 108.15, 45.5)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -41,6 +80,7 @@ def _build_quotation_context(quotation: Quotation) -> dict:
     # Company info: letterhead setting → tenant model
     company_name = (lh and lh.company_name) or getattr(tenant, 'company_name', '') or ''
     company_address = (lh and lh.company_address) or getattr(tenant, 'company_address', '') or ''
+    company_city = (lh and lh.company_city) or ''
     company_phone = (lh and lh.company_phone) or ''
     company_email = (lh and lh.company_email) or ''
     company_gstin = (lh and lh.company_gstin) or getattr(tenant, 'gstin', '') or ''
@@ -116,10 +156,12 @@ def _build_quotation_context(quotation: Quotation) -> dict:
         # Branding
         'accent_color': accent_color,
         'is_draft': quotation.review_status != 'APPROVED',
+        'logo_data_uri': _logo_data_uri(),
 
         # Company / sender
         'company_name': company_name,
         'company_address': company_address,
+        'company_city': company_city,
         'company_phone': company_phone,
         'company_email': company_email,
         'company_gstin': company_gstin,
@@ -660,6 +702,18 @@ def _build_oa_context(oa: OrderAcknowledgement) -> dict:
     transport = oa.transport_details or {}
     billing_snap = oa.billing_snapshot or {}
     shipping_snap = oa.shipping_snapshot or {}
+
+    # Order number uses the OD-prefixed format assigned when the OA is created
+    # (see apps/orders/views.py). It is derived from the quotation number rather
+    # than read from transport_details, because the OA detail screen used to
+    # overwrite that stored value with the OA number — deriving keeps older
+    # records correct too. Falls back to whatever is stored if there is no
+    # quotation to derive from.
+    order_no = (
+        f"OD{quotation_number.replace('QT', '')}"
+        if quotation_number
+        else (transport.get('order_number') or oa_number)
+    )
     commercial = getattr(oa, 'commercial_terms', None)
     q_terms = getattr(quotation, 'terms', None) if quotation else None
 
@@ -705,6 +759,7 @@ def _build_oa_context(oa: OrderAcknowledgement) -> dict:
         'erection_guidelines': get_term('erection_guidelines'),
         'commissioning_support': get_term('commissioning_support'),
         'special_notes': get_term('special_notes') or [],
+        'escalation_metrics': get_term('escalation_metrics') or [],
         'ld_clause': get_term('ld_clause') or 'Not Applicable',
         'validity': get_term('validity'),
         'remarks': get_term('remarks'),
@@ -740,6 +795,7 @@ def _build_oa_context(oa: OrderAcknowledgement) -> dict:
         # Document meta
         'oa': oa,
         'oa_number': oa_number,
+        'order_no': order_no,
         'quotation_number': quotation_number,
         'enquiry_number': enquiry_number,
         'oa_date': fmt_date(oa.created_at),
@@ -836,12 +892,15 @@ class OrderAcknowledgementPDFView(APIView):
         except TenantLetterhead.DoesNotExist:
             letterhead_file = None
 
-        # 5. Generate PDF
+        # 5. Generate PDF — the OA additionally carries the TUV certification
+        #    badge stamped into the blank strip of the letterhead header.
         try:
             pdf_bytes = generate_quotation_pdf(
                 html=html,
                 base_url=request.build_absolute_uri('/'),
                 letterhead_pdf_file=letterhead_file,
+                badge_image_bytes=_tuv_logo_bytes(),
+                badge_rect_mm=TUV_BADGE_RECT_MM,
             )
         except ImportError as exc:
             return Response({'error': str(exc)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

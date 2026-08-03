@@ -22,10 +22,15 @@
 
     @page {
       size: A4;
-      margin-top: 58mm;     /* letterhead header spacing */
-      margin-bottom: 28mm;
-      margin-left: 6mm;      /* reduced to stretch content closer to margins */
-      margin-right: 6mm;     /* symmetrical reduction */
+      margin-top: 22mm;      /* pages 2+ have no letterhead — smaller top margin */
+      margin-bottom: 22mm;
+      margin-left: 18mm;
+      margin-right: 18mm;
+    }
+
+    @page :first {
+      margin-top: 68mm;      /* page 1 clears the letterhead header block */
+      margin-bottom: 42mm;   /* page 1 must clear the letterhead footer line */
     }
 
     body {
@@ -42,10 +47,9 @@
 
     /* ========== HEADER (Monochrome) ========== */
     .header {
-      border-bottom: 3px solid #2c2c2c;
-      padding-bottom: 12px;
-      margin-bottom: 24px;
-      overflow: hidden;
+      text-align: center;
+      padding-bottom: 8px;
+      margin-bottom: 18px;
     }
 
     .header-left {
@@ -58,10 +62,74 @@
     }
 
     .quotation-title {
-      font-size: 22pt;        /* scaled down slightly to match new font harmony */
+      font-size: 14pt;
       font-weight: 700;
       color: #1e1e1e;
-      letter-spacing: -0.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .quotation-logo-wrap {
+      text-align: center;
+      margin: 10px 0 32px 0;   /* extra space below the logo before the info table */
+    }
+
+    .quotation-logo-wrap img {
+      max-height: 90px;
+      max-width: 260px;
+      object-fit: contain;
+    }
+
+    /* ========== "FOR / subject / BY" block between heading and logo ========== */
+    .quotation-subject-block {
+      text-align: center;
+      margin: 14px 0 6px 0;
+      line-height: 1.9;
+    }
+
+    .quotation-subject-block .qsb-connector {
+      font-size: 14pt;
+      font-weight: 700;
+      color: #1e1e1e;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .quotation-subject-block .qsb-subject {
+      font-size: 14pt;
+      font-weight: 700;
+      color: #1e1e1e;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin: 4px 0;
+    }
+
+    /* ========== CUSTOMER INFO TABLE (page 1 summary) ========== */
+    .customer-info-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 22px;
+      font-size: 10pt;
+      border: 1px solid #6f6f6f;
+    }
+
+    .customer-info-table td {
+      border: 1px solid #9a9a9a;
+      padding: 9px 12px;
+      vertical-align: top;
+    }
+
+    .customer-info-table td.ci-label {
+      width: 34%;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #1e1e1e;
+      letter-spacing: 0.4px;
+      background: #f3f4f6;
+    }
+
+    .customer-info-table td.ci-value {
+      color: #222;
     }
 
     .issue-date {
@@ -165,12 +233,14 @@
 
     /* ========== SECTION TITLES (grey/black) ========== */
     .section-title {
-      font-size: 13.5pt;        /* reduced from 17px */
+      font-size: 13.5pt;
       font-weight: 700;
-      color: #2c2c2c;
-      border-left: 5px solid #2c2c2c;
-      padding-left: 12px;
-      margin: 24px 0 14px 0;
+      color: #1e1e1e;
+      text-align: center;
+      border-bottom: 3px solid #2c2c2c;
+      padding-bottom: 10px;
+      margin: 24px 0 22px 0;
+      letter-spacing: -0.3px;
       page-break-after: avoid;
     }
 
@@ -393,6 +463,63 @@
       box-decoration-break: clone;
     }
 
+    .terms-subheading {
+      font-size: 11.5pt;
+      font-weight: 700;
+      color: #1e1e1e;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      background: #eaeef2;
+      border-left: 4px solid #2c2c2c;
+      padding: 6px 12px;
+      margin: 18px 0 8px 0;
+      page-break-after: avoid;
+    }
+
+    .terms-subheading:first-child {
+      margin-top: 0;
+    }
+
+    /* ========== ESCALATION METRICS ========== */
+    .escalation-section {
+      margin-top: 22px;
+      page-break-inside: avoid;
+    }
+
+    .escalation-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10pt;
+      border: 1px solid #6f6f6f;
+    }
+
+    .escalation-table th,
+    .escalation-table td {
+      border: 1px solid #9a9a9a;
+      padding: 8px 12px;
+      vertical-align: middle;
+    }
+
+    .escalation-table th {
+      background: #2c2c2c;
+      color: #fff;
+      font-weight: 700;
+      font-size: 9.5pt;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      text-align: left;
+    }
+
+    .escalation-table th.c,
+    .escalation-table td.c {
+      text-align: center;
+      width: 8%;
+    }
+
+    .escalation-table tr:nth-child(even) td {
+      background: #f3f4f6;
+    }
+
     .term-item {
       padding: 7px 0;
       {% comment %} border-bottom: 1px solid #eee; {% endcomment %}
@@ -484,7 +611,7 @@
 
 .product-item-name {
   font-size: 11.5pt;
-  font-weight: 700;
+  font-weight: 400;
   color: #111;
   margin-bottom: 6px;
   line-height: 1.35;
@@ -569,12 +696,14 @@
     }
 
     .bank-title {
-      font-size: 11.5pt;
+      font-size: 13.5pt;
       font-weight: 700;
-      color: #2c2c2c;
-      margin-bottom: 12px;
-      padding-bottom: 5px;
-      border-bottom: 2px solid #2c2c2c;
+      color: #1e1e1e;
+      text-align: center;
+      border-bottom: 3px solid #2c2c2c;
+      padding-bottom: 10px;
+      margin-bottom: 22px;
+      letter-spacing: -0.3px;
     }
 
     .bank-grid {
@@ -727,7 +856,7 @@
     ===================================================================== */
     .cover-letter {
       margin-top: 10px;
-      font-size: 9pt;
+      font-size: 11pt;
       line-height: 1.45;
       color: #1e1e1e;
     }
@@ -736,7 +865,7 @@
       width: 100%;
       margin-bottom: 10px;
       font-weight: 600;
-      font-size: 9pt;
+      font-size: 11pt;
     }
 
     .cover-letter .ref-col {
@@ -777,7 +906,7 @@
       margin-top: 12px;
       margin-bottom: 6px;
       text-transform: uppercase;
-      font-size: 8.8pt;
+      font-size: 10.8pt;
       color: #2c2c2c;
       border-bottom: 1px solid #d0d0d0;
       padding-bottom: 2px;
@@ -801,7 +930,7 @@
     .portfolio-col > ul > li {
       margin-bottom: 6px;
       font-weight: bold;
-      font-size: 8.8pt;
+      font-size: 10.8pt;
       color: #2c2c2c;
     }
 
@@ -815,7 +944,7 @@
     .portfolio-col .sub-list li {
       font-weight: normal;
       margin-bottom: 1px;
-      font-size: 8.2pt;
+      font-size: 10.2pt;
       color: #444;
     }
 
@@ -832,16 +961,68 @@
 
     .cover-letter .sig-details {
       line-height: 1.35;
-      font-size: 8.8pt;
+      font-size: 10.8pt;
     }
   </style>
 </head>
 <body>
 <div class="container">
+  <!-- HEADER SECTION -->
+  <div class="header">
+    <div class="quotation-title">Techno Commercial Quotation</div>
+  </div>
+
+  <div class="quotation-subject-block">
+    <div class="qsb-connector">For</div>
+    <div class="qsb-subject">
+      {% if enquiry.subject %}{{ enquiry.subject }}
+      {% elif enquiry.product_name %}{{ enquiry.product_name }}
+      {% else %}—{% endif %}
+    </div>
+    <div class="qsb-connector">By</div>
+  </div>
+
+  {% if logo_data_uri %}
+  <div class="quotation-logo-wrap">
+    <img src="{{ logo_data_uri }}" alt="Company Logo" />
+  </div>
+  {% endif %}
+
+  <!-- CUSTOMER INFO TABLE (page 1 summary) -->
+  <table class="customer-info-table">
+    <tr>
+      <td class="ci-label">Customer Name</td>
+      <td class="ci-value">{{ customer.company_name }}</td>
+    </tr>
+    <tr>
+      <td class="ci-label">Enquiry Subject</td>
+      <td class="ci-value">
+        {% if enquiry.subject %}{{ enquiry.subject }}
+        {% elif enquiry.product_name %}{{ enquiry.product_name }}
+        {% else %}—{% endif %}
+      </td>
+    </tr>
+    <tr>
+      <td class="ci-label">Main-Supplier</td>
+      <td class="ci-value">
+        {{ company_name|upper }}{% if company_city %}, {{ company_city|upper }}{% endif %}
+      </td>
+    </tr>
+    <tr>
+      <td class="ci-label">Offer Date</td>
+      <td class="ci-value">{{ quotation_date }}</td>
+    </tr>
+    <tr>
+      <td class="ci-label">Offer Reference</td>
+      <td class="ci-value">{{ quotation.quotation_number }}</td>
+    </tr>
+  </table>
+
+  <div class="page-break-before"></div>
+
   <!-- COVER LETTER -->
   <div class="cover-letter">
     <div class="ref-date-row">
-      <div class="ref-col">Ref: {{ quotation.quotation_number }}</div>
       <div class="date-col">Date: {{ quotation_date }}</div>
       <div class="clearfix"></div>
     </div>
@@ -953,51 +1134,10 @@
     <div class="sig-block">
       <div style="margin-bottom: 5px;">Kind Regards,</div>
       <div class="sig-company">For STEAM EQUIPMENTS LTD.</div>
-      <div class="sig-details">
-        <strong>Name:</strong> {{ prepared_by }}<br>
-        <strong>Designation:</strong> {% if enquiry.assigned_to.tenantuser_set.first.role %}{{ enquiry.assigned_to.tenantuser_set.first.role|title }}{% else %}Sales Representative{% endif %}<br>
-        <strong>Mobile:</strong> {{ company_phone }}<br>
-        <strong>Email:</strong> {% if enquiry.assigned_to.email %}{{ enquiry.assigned_to.email }}{% else %}{{ company_email }}{% endif %}
-      </div>
     </div>
   </div>
 
   <div class="page-break-before"></div>
-
-  <!-- HEADER SECTION -->
-  <div class="header">
-    <div class="quotation-title">QUOTATION</div>
-  </div>
-
-  <!-- ADDRESSES (FROM / TO) & QUOTATION DETAILS -->
-  <div class="address-row">
-    <div class="address-col">
-      <div class="address-label">QUOTATION TO</div>
-      <div class="company-name">{{ customer.company_name }}</div>
-      {% if billing_address %}
-        <div class="address-text">{{ billing_address.address_line }}</div>
-        <div class="address-text">{{ billing_address.city }}{% if billing_address.state %}, {{ billing_address.state }}{% endif %} — {{ billing_address.country }}</div>
-        {% if billing_address.contact_person %}<div class="address-text">Attn: {{ billing_address.contact_person }}</div>{% endif %}
-        {% if billing_address.contact_email %}<div class="address-text">{{ billing_address.contact_email }}</div>{% endif %}
-        {% if billing_address.contact_number %}<div class="address-text">Ph: {{ billing_address.contact_number }}</div>{% endif %}
-      {% else %}
-        {% if customer.email %}<div class="address-text">{{ customer.email }}</div>{% endif %}
-        {% if customer.telephone_primary %}<div class="address-text">Ph: {{ customer.telephone_primary }}</div>{% endif %}
-      {% endif %}
-      {% if customer.gst_number %}
-      <div class="gst-text">GSTIN: {{ customer.gst_number }}</div>
-      {% endif %}
-    </div>
-
-    <div class="address-col">
-      <div class="address-label">QUOTATION DETAILS</div>
-      <div class="detail-item"><strong>Quotation No:</strong> <span class="quote-number-inline">{{ quotation.quotation_number }}</span></div>
-      <div class="detail-item"><strong>Issue Date:</strong> {{ quotation_date }}</div>
-      <div class="detail-item"><strong>Issued By:</strong> {{ company_name }}</div>
-      <div class="detail-item"><strong>Created By:</strong> {{ enquiry.created_by.get_full_name|default:enquiry.created_by.username }}</div>
-      <div class="detail-item"><strong>Salesperson:</strong> {{ prepared_by }}</div>
-    </div>
-  </div>
 
   <div class="product-description-page">
   <div class="product-page-title">PRODUCT DESCRIPTION</div>
@@ -1135,18 +1275,11 @@
   <div class="terms-section">
     <div class="section-title">COMMERCIAL TERMS &amp; CONDITIONS</div>
     <div class="terms-box">
-      {% if terms.payment_terms %}
-      <div class="term-item"><div class="term-key">Payment Terms</div><div class="term-value">{{ terms.payment_terms }}</div></div>
-      {% endif %}
-      {% if terms.delivery %}
-      <div class="term-item"><div class="term-key">Delivery</div><div class="term-value">{{ terms.delivery }}</div></div>
-      {% endif %}
-      {% if terms.warranty %}
-      <div class="term-item"><div class="term-key">Warranty</div><div class="term-value">{{ terms.warranty }}</div></div>
-      {% endif %}
+
       {% if terms.price_basis %}
       <div class="term-item"><div class="term-key">Price Basis</div><div class="term-value">{{ terms.price_basis }}</div></div>
       {% endif %}
+
       {% if terms.packing_forwarding %}
       <div class="term-item">
         <div class="term-key">Packing &amp; Forwarding</div>
@@ -1158,39 +1291,82 @@
         </div>
       </div>
       {% endif %}
+
       {% if terms.freight %}
       <div class="term-item"><div class="term-key">Freight</div><div class="term-value">{{ terms.freight }}</div></div>
       {% endif %}
+
       {% if terms.insurance %}
       <div class="term-item"><div class="term-key">Insurance</div><div class="term-value">{{ terms.insurance }}</div></div>
       {% endif %}
+
+      {% if terms.price_validity %}
+      <div class="term-item"><div class="term-key">Validity</div><div class="term-value">{{ terms.price_validity }}</div></div>
+      {% endif %}
+
+      {% if terms.warranty %}
+      <div class="term-item"><div class="term-key">Warranty</div><div class="term-value">{{ terms.warranty }}</div></div>
+      {% endif %}
+
+      {% if terms.payment_terms %}
+      <div class="term-item"><div class="term-key">Terms of Payment</div><div class="term-value">{{ terms.payment_terms }}</div></div>
+      {% endif %}
+
       {% if terms.gst_terms %}
       <div class="term-item"><div class="term-key">GST</div><div class="term-value">{{ terms.gst_terms }}</div></div>
       {% endif %}
+
       {% if terms.drawing_approval %}
       <div class="term-item"><div class="term-key">Drawing Approval</div><div class="term-value">{{ terms.drawing_approval }}</div></div>
       {% endif %}
-      {% if terms.inspection %}
-      <div class="term-item"><div class="term-key">Inspection</div><div class="term-value">{{ terms.inspection }}</div></div>
+
+      {% if terms.delivery %}
+      <div class="term-item"><div class="term-key">Delivery</div><div class="term-value">{{ terms.delivery }}</div></div>
       {% endif %}
-      {% if terms.dispatch_clearance and terms.dispatch_clearance != terms.inspection %}
-      <div class="term-item"><div class="term-key">Dispatch Clearance</div><div class="term-value">{{ terms.dispatch_clearance }}</div></div>
+
+      {% if terms.inspection or terms.dispatch_clearance %}
+      <div class="term-item">
+        <div class="term-key">Inspection &amp; Dispatch</div>
+        <div class="term-value">
+          {% if terms.inspection %}{{ terms.inspection }}{% endif %}
+          {% if terms.dispatch_clearance and terms.dispatch_clearance != terms.inspection %}
+            {% if terms.inspection %}<br>{% endif %}{{ terms.dispatch_clearance }}
+          {% endif %}
+        </div>
+      </div>
       {% endif %}
-      {% if terms.test_certificate %}
-      <div class="term-item"><div class="term-key">Test Certificate</div><div class="term-value">{{ terms.test_certificate }}</div></div>
-      {% endif %}
-      {% if terms.technical_spec_note %}
-      <div class="term-item"><div class="term-key">Technical Specs</div><div class="term-value">{{ terms.technical_spec_note }}</div></div>
-      {% endif %}
+
       {% if terms.erection_guidelines %}
       <div class="term-item"><div class="term-key">Erection Guidelines</div><div class="term-value">{{ terms.erection_guidelines }}</div></div>
       {% endif %}
+
       {% if terms.commissioning_support %}
       <div class="term-item">
-        <div class="term-key">Commissioning Support</div>
+        <div class="term-key">Commissioning Assistance</div>
         <div class="term-value" style="white-space: pre-wrap;">{{ terms.commissioning_support }}</div>
       </div>
       {% endif %}
+
+      {% if terms.po_cancellation %}
+      <div class="term-item"><div class="term-key">PO Cancellation</div><div class="term-value">{{ terms.po_cancellation }}</div></div>
+      {% endif %}
+
+      {% if terms.ordering_info %}
+      <div class="term-item"><div class="term-key">Ordering Info</div><div class="term-value" style="white-space: pre-wrap;">{{ terms.ordering_info }}</div></div>
+      {% endif %}
+
+      {% if terms.cost_over_run %}
+      <div class="term-item"><div class="term-key">Cost Over Run</div><div class="term-value">{{ terms.cost_over_run }}</div></div>
+      {% endif %}
+
+      {% if terms.force_majeure %}
+      <div class="term-item"><div class="term-key">Force Majeure</div><div class="term-value" style="white-space: pre-wrap;">{{ terms.force_majeure }}</div></div>
+      {% endif %}
+
+      {% if terms.country_origin_material_certs %}
+      <div class="term-item"><div class="term-key">Country of Origin Certificate</div><div class="term-value">{{ terms.country_origin_material_certs }}</div></div>
+      {% endif %}
+
       {% if terms.special_notes %}
       <div class="term-item">
         <div class="term-key">Special Notes</div>
@@ -1205,73 +1381,38 @@
         </div>
       </div>
       {% endif %}
-      {% if terms.ld_clause %}
-      <div class="term-item"><div class="term-key">LD Clause</div><div class="term-value">{{ terms.ld_clause }}</div></div>
-      {% endif %}
-      {% if terms.price_validity %}
-      <div class="term-item"><div class="term-key">Price Validity</div><div class="term-value">{{ terms.price_validity }}</div></div>
-      {% endif %}
-      {% if terms.po_cancellation %}
-      <div class="term-item"><div class="term-key">PO Cancellation</div><div class="term-value">{{ terms.po_cancellation }}</div></div>
-      {% endif %}
-      {% if terms.ordering_info %}
-      <div class="term-item"><div class="term-key">Ordering Information</div><div class="term-value" style="white-space: pre-wrap;">{{ terms.ordering_info }}</div></div>
-      {% endif %}
-      {% if terms.force_majeure %}
-      <div class="term-item"><div class="term-key">Force Majeure</div><div class="term-value" style="white-space: pre-wrap;">{{ terms.force_majeure }}</div></div>
-      {% endif %}
-      {% if terms.cost_over_run %}
-      <div class="term-item"><div class="term-key">Cost Over Run</div><div class="term-value">{{ terms.cost_over_run }}</div></div>
-      {% endif %}
-      {% if terms.late_delivery_charges %}
-      <div class="term-item"><div class="term-key">Late Delivery Charges</div><div class="term-value">{{ terms.late_delivery_charges }}</div></div>
-      {% endif %}
-      {% if terms.country_origin_material_certs %}
-      <div class="term-item"><div class="term-key">Country of Origin / Material Certificates</div><div class="term-value">{{ terms.country_origin_material_certs }}</div></div>
-      {% endif %}
-      {% if terms.validity %}
-      <div class="term-item"><div class="term-key">Validity</div><div class="term-value">{{ terms.validity }}</div></div>
-      {% endif %}
-      {% if terms.remarks %}
-      <div class="term-item"><div class="term-key">Remarks</div><div class="term-value">{{ terms.remarks }}</div></div>
-      {% endif %}
+
     </div>
+  </div>
+  {% endif %}
+
+  {# ===== ESCALATION METRICS (after Commercial Terms & Conditions box) ===== #}
+  {% if terms.escalation_metrics %}
+  <div class="escalation-section">
+    <div class="section-title">ESCALATION METRICS</div>
+    <table class="escalation-table">
+      <thead>
+        <tr>
+          <th class="c">Sr.</th>
+          <th>Name</th>
+          <th>Phone Number</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in terms.escalation_metrics %}
+        <tr>
+          <td class="c">{{ forloop.counter }}</td>
+          <td>{{ row.name|default:"—" }}</td>
+          <td>{{ row.phone|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
   {% endif %}
 
   <!-- CLOSING SECTION CONTAINER (KEEPS BANK DETAILS, CLARIFICATION, AND SIGNATURES TOGETHER) -->
   <div class="closing-section-container">
-    <!-- BANK DETAILS SECTION -->
-    {% if bank_name or bank_account_number or bank_ifsc %}
-    <div class="bank-box">
-      <div class="bank-title">BANK DETAILS</div>
-      <div class="bank-grid">
-        <div class="bank-row">
-          {% if bank_name %}
-          <div class="bank-item"><div class="bank-label">Bank Name</div><div class="bank-value">{{ bank_name }}</div></div>
-          {% endif %}
-          {% if bank_account_name %}
-          <div class="bank-item"><div class="bank-label">A/C Name</div><div class="bank-value">{{ bank_account_name }}</div></div>
-          {% endif %}
-          {% if bank_branch %}
-          <div class="bank-item"><div class="bank-label">Branch</div><div class="bank-value">{{ bank_branch }}</div></div>
-          {% endif %}
-        </div>
-        <div class="bank-row">
-          {% if bank_account_number %}
-          <div class="bank-item"><div class="bank-label">A/C Number</div><div class="bank-value">{{ bank_account_number }}</div></div>
-          {% endif %}
-          {% if bank_ifsc %}
-          <div class="bank-item"><div class="bank-label">IFSC Code</div><div class="bank-value">{{ bank_ifsc }}</div></div>
-          {% endif %}
-          {% if bank_micr %}
-          <div class="bank-item"><div class="bank-label">MICR Code</div><div class="bank-value">{{ bank_micr }}</div></div>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-    {% endif %}
-
     <div class="closing-box">
       <div class="contact-line">
         <strong>For any clarification, please contact our Sales Representative:</strong> {{ prepared_by }}{% if company_phone %} | {{ company_phone }}{% endif %}{% if company_email %} | {{ company_email }}{% endif %}
@@ -1282,24 +1423,6 @@
       </div>
     </div>
 
-    <!-- LARGE BLANK SPACE after clarification line -->
-    <div class="signature-push-spacer"></div>
-
-    <!-- SIGNATURES: CUSTOMER ACCEPTANCE & AUTHORISED SIGNATORY -->
-    <div class="signatures-wrapper">
-      <div class="signatures">
-        <div class="sig-col">
-          <div class="sig-line"></div>
-          <div class="sig-role">CUSTOMER ACCEPTANCE</div>
-          <div class="sig-name">{{ customer.company_name }}</div>
-        </div>
-        <div class="sig-col">
-          <div class="sig-line"></div>
-          <div class="sig-role">AUTHORISED SIGNATORY</div>
-          <div class="sig-name">{{ company_name }}</div>
-        </div>
-      </div>
-    </div>
   </div>
 
   <!-- COMPUTER GENERATED FOOTER -->

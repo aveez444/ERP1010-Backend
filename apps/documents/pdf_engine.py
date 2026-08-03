@@ -188,17 +188,24 @@ def render_content_pdf(html: str, base_url: str) -> bytes:
 # Stage 2: overlay content PDF onto letterhead PDF via PyMuPDF
 # ─────────────────────────────────────────────────────────────────────────────
 
+MM_TO_PT = 2.834645  # 1 mm in PDF points
+
+
 def overlay_on_letterhead(content_pdf_bytes: bytes,
-                           letterhead_pdf_bytes: bytes) -> bytes:
+                           letterhead_pdf_bytes: bytes,
+                           badge_image_bytes: bytes | None = None,
+                           badge_rect_mm: tuple | None = None) -> bytes:
     """
-    For each page of content_pdf_bytes, stamp it on top of the matching
-    page of the tenant's letterhead PDF.
+    Stamp the letterhead only on the FIRST page of the content PDF.
+    Subsequent pages are emitted as-is (plain content, no letterhead).
 
-    Accepts letterhead as bytes — works with any storage backend
-    (local disk, Azure Blob, S3, etc). Caller just does file.read().
-
-    If the letterhead has fewer pages than the content, the last
-    letterhead page is reused for overflow content pages.
+    badge_image_bytes / badge_rect_mm (optional):
+        Stamps an extra image onto page 1 on top of the letterhead — used for
+        the TUV certification badge, which must land in the blank strip of the
+        printed letterhead header between the company logo and address block.
+        badge_rect_mm is (x0, y0, x1, y1) measured in millimetres from the
+        top-left of the page. Placing it here rather than in the HTML keeps it
+        independent of the document's text flow and @page margins.
     """
     try:
         import fitz  # PyMuPDF
@@ -207,21 +214,29 @@ def overlay_on_letterhead(content_pdf_bytes: bytes,
 
     lh_doc      = fitz.open(stream=letterhead_pdf_bytes, filetype='pdf')
     content_doc = fitz.open(stream=content_pdf_bytes,    filetype='pdf')
-    lh_count    = len(lh_doc)
     out_doc     = fitz.open()
 
     for page_idx in range(len(content_doc)):
-        lh_page_idx = min(page_idx, lh_count - 1)
-        lh_page     = lh_doc[lh_page_idx]
-        lh_rect     = lh_page.rect          # A4: Rect(0, 0, 595, 842) in points
+        content_page = content_doc[page_idx]
+        page_rect    = content_page.rect
 
-        out_page = out_doc.new_page(width=lh_rect.width, height=lh_rect.height)
+        out_page = out_doc.new_page(width=page_rect.width, height=page_rect.height)
 
-        # Layer 1 — letterhead (background stationery)
-        out_page.show_pdf_page(lh_rect, lh_doc, lh_page_idx)
+        if page_idx == 0 and len(lh_doc) > 0:
+            # Page 1 only: letterhead as background, content on top
+            out_page.show_pdf_page(page_rect, lh_doc, 0)
 
-        # Layer 2 — quotation content (on top, transparent background)
-        out_page.show_pdf_page(lh_rect, content_doc, page_idx)
+            if badge_image_bytes and badge_rect_mm:
+                x0, y0, x1, y1 = (v * MM_TO_PT for v in badge_rect_mm)
+                out_page.insert_image(
+                    fitz.Rect(x0, y0, x1, y1),
+                    stream=badge_image_bytes,
+                    keep_proportion=True,
+                    overlay=True,
+                )
+
+        # All pages: content
+        out_page.show_pdf_page(page_rect, content_doc, page_idx)
 
     buf = io.BytesIO()
     out_doc.save(buf)
@@ -235,7 +250,9 @@ def overlay_on_letterhead(content_pdf_bytes: bytes,
 
 def generate_quotation_pdf(html: str,
                             base_url: str,
-                            letterhead_pdf_file) -> bytes:
+                            letterhead_pdf_file,
+                            badge_image_bytes: bytes | None = None,
+                            badge_rect_mm: tuple | None = None) -> bytes:
     """
     Full pipeline:
       1. Render HTML → content PDF (Playwright / headless Chromium)
@@ -247,6 +264,10 @@ def generate_quotation_pdf(html: str,
       - None / falsy          → skip overlay, return content-only PDF
       - A Django FieldFile    → opened and read() here
       - Raw bytes             → used directly (for testing)
+
+    badge_image_bytes / badge_rect_mm are forwarded to overlay_on_letterhead()
+    to stamp an extra image (the TUV badge) into the letterhead header on
+    page 1. Ignored when there is no letterhead to overlay.
 
     Falls back to content-only PDF if overlay fails (logs a warning).
     """
@@ -263,7 +284,11 @@ def generate_quotation_pdf(html: str,
                 lh_bytes = letterhead_pdf_file.read()
                 letterhead_pdf_file.close()
 
-            return overlay_on_letterhead(content_bytes, lh_bytes)
+            return overlay_on_letterhead(
+                content_bytes, lh_bytes,
+                badge_image_bytes=badge_image_bytes,
+                badge_rect_mm=badge_rect_mm,
+            )
         except Exception as exc:
             import logging
             logging.getLogger(__name__).warning(

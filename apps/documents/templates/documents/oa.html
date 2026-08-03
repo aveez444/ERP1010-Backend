@@ -19,10 +19,19 @@
 
     @page {
       size: A4;
-      margin-top: 58mm;     /* letterhead header spacing */
-      margin-bottom: 28mm;
-      margin-left: 6mm;
-      margin-right: 6mm;
+      margin-top: 22mm;      /* pages 2+ have no letterhead — compact top margin */
+      margin-bottom: 22mm;
+      margin-left: 18mm;     /* stay inside letterhead side borders */
+      margin-right: 18mm;
+    }
+
+    @page :first {
+      /* Letterhead geometry, measured on the tenant PDF (mm from page top):
+         header box ends 57.7 · footer rule 274.1 · page height 297.
+         Margins sit just clear of both, maximising usable height on page 1.
+         Increased margin-bottom to clear the footer line and push overflowing content to page 2. */
+      margin-top: 62mm;
+      margin-bottom: 45mm;
     }
 
     body {
@@ -33,12 +42,14 @@
       line-height: 1.52;
     }
 
+
     .container {
       width: 100%;
     }
 
     /* ========== HEADER (Monochrome) ========== */
     .header {
+      text-align: center;
       border-bottom: 3px solid #2c2c2c;
       padding-bottom: 12px;
       margin-bottom: 24px;
@@ -55,10 +66,11 @@
     }
 
     .oa-title {
-      font-size: 22pt;
+      font-size: 18pt;
       font-weight: 700;
       color: #1e1e1e;
-      letter-spacing: -0.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
     }
 
     .issue-date {
@@ -147,10 +159,14 @@
     .address-card-title {
       font-size: 9.8pt;
       font-weight: 700;
-      color: #333;
+      color: #111;
       margin-bottom: 2px;
-      border-bottom: 1px solid #eee;
+      border-bottom: 1px solid #ddd;
       padding-bottom: 2px;
+    }
+
+    .address-card .details-text {
+      color: #4a4a4a;
     }
 
     /* ========== ORDER REFERENCE BOX ========== */
@@ -178,17 +194,111 @@
       padding: 6px 8px;
     }
 
+    /* ========== ESCALATION METRICS ========== */
+    .escalation-section {
+      margin-top: 22px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    .escalation-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10pt;
+      border: 1px solid #6f6f6f;
+    }
+
+    .escalation-table th,
+    .escalation-table td {
+      border: 1px solid #9a9a9a;
+      padding: 8px 12px;
+      vertical-align: middle;
+    }
+
+    .escalation-table th {
+      background: #2c2c2c;
+      color: #fff;
+      font-weight: 700;
+      font-size: 9.5pt;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      text-align: left;
+    }
+
+    .escalation-table th.c,
+    .escalation-table td.c {
+      text-align: center;
+      width: 8%;
+    }
+
+    .escalation-table tr:nth-child(even) td {
+      background: #f3f4f6;
+    }
+
+    /* ========== ACKNOWLEDGEMENT NOTE (closes page 1) ==========
+       Card styling matches .reference-box / .closing-box. This block ends
+       page 1 — ORDER ITEMS always starts at the top of the next page. */
+    .ack-block {
+      margin-top: 22px;
+      margin-bottom: 0;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    .ack-subject-row {
+      overflow: hidden;
+      font-weight: 700;
+      font-size: 10pt;
+      margin-bottom: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #d8dce0;
+    }
+
+    .ack-subject-left {
+      float: left;
+    }
+
+    .ack-subject-right {
+      float: right;
+      text-align: right;
+    }
+
+    .ack-salutation {
+      font-size: 10pt;
+      margin-bottom: 4px;
+    }
+
+    .ack-body {
+      font-size: 10pt;
+      line-height: 1.55;
+      text-align: justify;
+      text-indent: 28px;
+    }
+
     /* ========== TABLES ========== */
     .section-title {
       font-size: 13.5pt;
       font-weight: 700;
       color: #2c2c2c;
+      text-align: center;
       text-transform: uppercase;
       letter-spacing: 0.8px;
       margin-top: 22px;
       margin-bottom: 8px;
       border-bottom: 1.5px solid #2c2c2c;
       padding-bottom: 4px;
+      /* never leave a heading stranded at the foot of a page — if the content
+         that follows breaks to the next page, the heading goes with it */
+      page-break-after: avoid;
+      break-after: avoid;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    /* extra breathing space above a section that follows a boxed block
+       (e.g. TRANSPORTATION DETAILS sits right under the amount-in-words card) */
+    .section-title.spaced-above {
+      margin-top: 80px;
     }
 
     .items-table {
@@ -228,10 +338,18 @@
       font-size: 9.8pt;
     }
 
-    .unit-text, .hsn-code, .desc-text {
+    .unit-text, .desc-text {
       font-size: 8.5pt;
       color: #555;
       margin-top: 2px;
+      line-height: 1.4;
+    }
+
+    .hsn-code {
+      font-size: 10px;
+      color: #555;
+      font-weight: bold;
+      margin-top: 5px;
       line-height: 1.4;
     }
 
@@ -556,40 +674,28 @@
 
   <!-- HEADER -->
   <div class="header">
-    <div class="header-left">
-      <div class="oa-title">ORDER ACKNOWLEDGEMENT</div>
-      <div class="issue-date">Issue Date: {{ oa_date }}</div>
-    </div>
-    <div class="header-right">
-      <div class="oa-number">{{ oa_number }}</div>
-      <div class="status-badge">
-        <span>{{ oa.status }}</span>
-      </div>
-    </div>
-    <div class="clearfix"></div>
+    <div class="oa-title">ORDER ACKNOWLEDGEMENT</div>
   </div>
 
-  <!-- DETAILS ROW (CUSTOMER AND BILLING/SHIPPING) -->
-  <div class="details-row">
-    <!-- Customer Details -->
-    <div class="details-col">
-      <div class="details-label">CUSTOMER DETAILS</div>
-      <div class="company-name">{{ customer.company_name }}</div>
-      {% if customer.telephone_primary %}
-      <div class="details-text"><strong>Phone:</strong> {{ customer.telephone_primary }}</div>
-      {% endif %}
-      {% if customer.email %}
-      <div class="details-text"><strong>Email:</strong> {{ customer.email }}</div>
-      {% endif %}
-      <div class="details-text"><strong>Location:</strong> {{ customer.city }}{% if customer.state %}, {{ customer.state }}{% endif %}{% if customer.country %} — {{ customer.country }}{% endif %}</div>
-      <div class="details-text"><strong>GSTIN:</strong> {{ customer.gst_number|default:'—' }}</div>
-    </div>
+  <!-- CUSTOMER DETAILS SECTION -->
+  <div class="customer-section" style="margin-bottom: 24px; border-bottom: 1px solid #eaeaea; padding-bottom: 16px;">
+    <div class="details-label">CUSTOMER DETAILS</div>
+    <div class="company-name">{{ customer.company_name }}</div>
+    {% if customer.telephone_primary %}
+    <div class="details-text"><strong>Phone:</strong> {{ customer.telephone_primary }}</div>
+    {% endif %}
+    {% if customer.email %}
+    <div class="details-text"><strong>Email:</strong> {{ customer.email }}</div>
+    {% endif %}
+    <div class="details-text"><strong>Location:</strong> {{ customer.city }}{% if customer.state %}, {{ customer.state }}{% endif %}{% if customer.country %} — {{ customer.country }}{% endif %}</div>
+    <div class="details-text"><strong>GSTIN:</strong> {{ customer.gst_number|default:'—' }}</div>
+  </div>
 
-    <!-- Billing & Shipping Details -->
+  <!-- BILLING & SHIPPING DETAILS ROW -->
+  <div class="details-label" style="margin-bottom: 8px;">BILLING &amp; SHIPPING DETAILS</div>
+  <div class="details-row">
+    <!-- Bill To -->
     <div class="details-col">
-      <div class="details-label">BILLING &amp; SHIPPING DETAILS</div>
-      
-      <!-- Bill To -->
       <div class="address-card">
         <div class="address-card-title">Bill To:</div>
         <div class="details-text"><strong>Entity:</strong> {{ billing.entity_name|default:customer.company_name }}</div>
@@ -603,9 +709,11 @@
         <div class="details-text"><strong>Phone:</strong> {{ billing.contact_number }}</div>
         {% endif %}
       </div>
+    </div>
 
-      <!-- Ship To -->
-      <div class="address-card" style="margin-top: 8px;">
+    <!-- Ship To -->
+    <div class="details-col">
+      <div class="address-card">
         <div class="address-card-title">Ship To:</div>
         <div class="details-text"><strong>Entity:</strong> {{ shipping.entity_name|default:customer.company_name }}</div>
         {% if shipping.address_line %}
@@ -625,7 +733,12 @@
   <div class="reference-box">
     <div class="reference-grid">
       <div class="reference-row">
-        <div class="reference-item"><strong>Order No:</strong> {{ transport.order_number|default:oa_number }}</div>
+        <div class="reference-item"><strong>OA No:</strong> {{ oa_number }}</div>
+        <div class="reference-item"><strong>OA Status:</strong> {{ oa.status|default:'—' }}</div>
+        <div class="reference-item"><strong>Issue Date:</strong> {{ oa_date }}</div>
+      </div>
+      <div class="reference-row">
+        <div class="reference-item"><strong>Order No:</strong> {{ order_no }}</div>
         <div class="reference-item"><strong>Order Type:</strong> {{ transport.order_type|default:'—' }}</div>
         <div class="reference-item"><strong>Order Date:</strong> {{ transport.order_date|default:'—' }}</div>
       </div>
@@ -644,6 +757,26 @@
         <div class="reference-item"></div>
         <div class="reference-item"></div>
       </div>
+    </div>
+  </div>
+
+  <!-- ACKNOWLEDGEMENT NOTE (fixed wording; PO number and date come from the system) -->
+  <div class="ack-block">
+    <div class="ack-subject-row">
+      <div class="ack-subject-left">
+        Subject :&nbsp;&nbsp;&nbsp;&nbsp;Your Purchase Order No. :&nbsp;&nbsp;&nbsp;&nbsp;{{ transport.customer_po_number|default:'—' }}
+      </div>
+      <div class="ack-subject-right">
+        Dated :&nbsp;&nbsp;&nbsp;&nbsp;{{ oa_date }}
+      </div>
+      <div class="clearfix"></div>
+    </div>
+
+    <div class="ack-salutation">Dear sir,</div>
+    <div class="ack-body">
+      We acknowledge with thanks for your subject purchase order. We hereby are pleased to provide you an conditional
+      acknowledgement. Request you to please amend the same to prodeed further or give mail confirmation on variour
+      points.kindly quote our above referenced order acknowledgement number for all future communications with us.
     </div>
   </div>
 
@@ -670,7 +803,7 @@
         </td>
         <td>
           <div class="part-name">{{ item.description }}</div>
-          {% if item.hsn_code %}<div class="unit-text" style="font-size: 8.5px; color: #555; margin-top: 2px;">HSN: {{ item.hsn_code }}</div>{% endif %}
+          {% if item.hsn_code %}<div class="hsn-code">HSN: {{ item.hsn_code }}</div>{% endif %}
           {% if item.job_code %}<div class="job-code">Job: {{ item.job_code }}</div>{% endif %}
         </td>
         <td class="c">
@@ -728,7 +861,7 @@
   {% endif %}
 
   <!-- TRANSPORTATION DETAILS SECTION -->
-  <div class="section-title">TRANSPORTATION DETAILS</div>
+  <div class="section-title spaced-above">TRANSPORTATION DETAILS</div>
   <div class="transport-grid">
     <div class="transport-row">
       <div class="transport-item"><div class="transport-label">Mode of Transport</div><div class="transport-value">{{ transport.mode_of_transport|default:'By Road' }}</div></div>
@@ -852,39 +985,33 @@
   </div>
   {% endif %}
 
+  {# ===== ESCALATION METRICS (after Commercial Terms & Conditions box) ===== #}
+  {% if commercial.escalation_metrics %}
+  <div class="escalation-section">
+    <div class="section-title">ESCALATION METRICS</div>
+    <table class="escalation-table">
+      <thead>
+        <tr>
+          <th class="c">Sr.</th>
+          <th>Name</th>
+          <th>Phone Number</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in commercial.escalation_metrics %}
+        <tr>
+          <td class="c">{{ forloop.counter }}</td>
+          <td>{{ row.name|default:"—" }}</td>
+          <td>{{ row.phone|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
   <!-- CLOSING SECTION CONTAINER (KEEPS BANK DETAILS, CLARIFICATION, AND SIGNATURES TOGETHER) -->
   <div class="closing-section-container">
-    <!-- BANK DETAILS SECTION -->
-    {% if bank_name or bank_account_number or bank_ifsc %}
-    <div class="bank-box">
-      <div class="bank-title">BANK DETAILS</div>
-      <div class="bank-grid">
-        <div class="bank-row">
-          {% if bank_name %}
-          <div class="bank-item"><div class="bank-label">Bank Name</div><div class="bank-value">{{ bank_name }}</div></div>
-          {% endif %}
-          {% if bank_account_name %}
-          <div class="bank-item"><div class="bank-label">A/C Name</div><div class="bank-value">{{ bank_account_name }}</div></div>
-          {% endif %}
-          {% if bank_branch %}
-          <div class="bank-item"><div class="bank-label">Branch</div><div class="bank-value">{{ bank_branch }}</div></div>
-          {% endif %}
-        </div>
-        <div class="bank-row">
-          {% if bank_account_number %}
-          <div class="bank-item"><div class="bank-label">A/C Number</div><div class="bank-value">{{ bank_account_number }}</div></div>
-          {% endif %}
-          {% if bank_ifsc %}
-          <div class="bank-item"><div class="bank-label">IFSC Code</div><div class="bank-value">{{ bank_ifsc }}</div></div>
-          {% endif %}
-          {% if bank_micr %}
-          <div class="bank-item"><div class="bank-label">MICR Code</div><div class="bank-value">{{ bank_micr }}</div></div>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-    {% endif %}
-
     <!-- CLOSING SECTION -->
     <div class="closing-box">
       <div class="contact-line">
@@ -896,23 +1023,6 @@
       </div>
     </div>
 
-    <div class="signature-push-spacer"></div>
-
-    <!-- SIGNATURES -->
-    <div class="signatures-wrapper">
-      <div class="signatures">
-        <div class="sig-col">
-          <div class="sig-line"></div>
-          <div class="sig-role">CUSTOMER ACCEPTANCE</div>
-          <div class="sig-name">{{ customer.company_name }}</div>
-        </div>
-        <div class="sig-col">
-          <div class="sig-line"></div>
-          <div class="sig-role">AUTHORISED SIGNATORY</div>
-          <div class="sig-name">{{ company_name }}</div>
-        </div>
-      </div>
-    </div>
   </div>
 
   <!-- FOOTER -->

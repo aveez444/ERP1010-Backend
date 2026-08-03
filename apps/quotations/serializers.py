@@ -1,6 +1,7 @@
 # apps/quotations/serializers.py
 
 from rest_framework import serializers
+from django.db import transaction
 from django.utils import timezone
 from apps.customers.serializers import CustomerReadSerializer
 from apps.enquiries.serializers import EnquirySerializer
@@ -180,6 +181,7 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
 
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
 
         line_items_data = validated_data.pop("line_items")
@@ -242,6 +244,7 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
 
         return quotation
 
+    @transaction.atomic
     def update(self, instance, validated_data):
 
         line_items_data = validated_data.pop("line_items", None)
