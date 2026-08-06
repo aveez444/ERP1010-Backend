@@ -22,14 +22,16 @@
 
     @page {
       size: A4;
-      margin-top: 22mm;      /* pages 2+ have no letterhead — smaller top margin */
+      margin-top: 30mm;      /* pages 2+ clear the continuation logo stamped
+                                at QUOTATION_CONT_LOGO_RECT_MM (ends at 25mm);
+                                raise this to add space below that logo */
       margin-bottom: 22mm;
       margin-left: 18mm;
       margin-right: 18mm;
     }
 
     @page :first {
-      margin-top: 68mm;      /* page 1 clears the letterhead header block */
+      margin-top: 55mm;      /* page 1 clears the letterhead header block */
       margin-bottom: 42mm;   /* page 1 must clear the letterhead footer line */
     }
 
@@ -125,7 +127,7 @@
       text-transform: uppercase;
       color: #1e1e1e;
       letter-spacing: 0.4px;
-      background: #f3f4f6;
+      background: #edf2f7;
     }
 
     .customer-info-table td.ci-value {
@@ -143,7 +145,7 @@
       font-size: 14pt;        /* slightly reduced */
       font-weight: 700;
       color: #2c2c2c;
-      background: #eaeef2;
+      background: #edf2f7;
       padding: 5px 14px;
       border-radius: 6px;
       display: inline-block;
@@ -175,7 +177,7 @@
       vertical-align: top;
       padding: 14px 16px;      /* slightly reduced padding for tighter fit */
       border: 1px solid #d0d0d0;
-      border-top: 4px solid #3a3a3a;
+      border-top: 4px solid {{ accent_color }};
       background: #fafbfc;
     }
 
@@ -204,7 +206,7 @@
 
     .gst-text {
       font-size: 8.5pt;
-      background: #eaeef2;
+      background: #edf2f7;
       padding: 3px 8px;
       display: inline-block;
       margin-top: 8px;
@@ -226,7 +228,7 @@
     .quote-number-inline {
       font-weight: 700;
       color: #2c2c2c;
-      background: #eaeef2;
+      background: #edf2f7;
       padding: 2px 8px;
       border-radius: 4px;
     }
@@ -237,7 +239,7 @@
       font-weight: 700;
       color: #1e1e1e;
       text-align: center;
-      border-bottom: 3px solid #2c2c2c;
+      border-bottom: 3px solid {{ accent_color }};
       padding-bottom: 10px;
       margin: 24px 0 22px 0;
       letter-spacing: -0.3px;
@@ -255,12 +257,12 @@
       font-size: 9.8pt;       /* slightly smaller base for table */
       margin-bottom: 8px;
       table-layout: fixed;
-      border: 1.5px solid #6f6f6f;
+      border: 1.5px solid {{ accent_color }};
       {% comment %} border: 1.5px solid #8f8f8f; {% endcomment %}
     }
 
     .items-table th {
-      background: #2c2c2c;
+      background: {{ accent_color }};
       color: white;
       padding: 9px 6px;       /* slightly tighter padding */
       text-align: left;
@@ -268,10 +270,10 @@
       font-size: 9pt;
       {% comment %} border: 1px solid #4f4f4f; {% endcomment %}
       {% comment %} border-bottom: 3px solid #111; {% endcomment %}
-      border-top: 1px solid #3f3f3f;
-  border-bottom: 1px solid #6a6a6a;
-  border-right: 1px solid #4e4e4e;
-  border-left: 1px solid #4e4e4e;
+      border-top: 1px solid {{ accent_color }};
+      border-bottom: 1px solid {{ accent_color }};
+      border-right: 1px solid {{ accent_color }};
+      border-left: 1px solid {{ accent_color }};
     }
 
     .items-table th.r { text-align: right; }
@@ -289,7 +291,7 @@
 
     .items-table tr:nth-child(even) td {
       {% comment %} background: #f7f8f9; {% endcomment %}
-      background: #f3f4f6;
+      background: #edf4fa;
     }
 
     .items-table td.r { text-align: right; }
@@ -314,7 +316,7 @@
 
     .job-code {
       font-size: 8pt;
-      background: #ececec;
+      background: #edf2f7;
       padding: 2px 6px;
       border-radius: 3px;
       display: inline-block;
@@ -332,7 +334,7 @@
     .totals-card {
       width: 300px;           /* slightly narrower to match new font */
       background: #ffffff;
-      border: 2px solid #3a3a3a;
+      border: 2px solid {{ accent_color }};
       border-radius: 6px;
       overflow: hidden;
       box-shadow: 0 1px 3px rgba(0,0,0,0.03);
@@ -361,7 +363,7 @@
     }
 
     .total-line.grand-total {
-      background: #2c2c2c;
+      background: {{ accent_color }};
       border-bottom: none;
       padding: 8px 12px;
     }
@@ -376,8 +378,8 @@
     .amount-words {
       margin-top: 14px;
       padding: 10px 14px;
-      background: #f2f4f6;
-      border-left: 4px solid #3a3a3a;
+      background: #edf4fa;
+      border-left: 4px solid {{ accent_color }};
       border-radius: 4px;
     }
 
@@ -399,7 +401,7 @@
     .filler-note {
       margin-top: 12px;
       padding: 7px 10px;
-      background: #f3f4f5;
+      background: #edf4fa;
       font-size: 8.5pt;
       color: #3d3d3d;
       text-align: center;
@@ -437,7 +439,7 @@
 
     .notes-box li:before {
       content: "•";
-      color: #3a3a3a;
+      color: {{ accent_color }};
       position: absolute;
       left: 0;
       font-weight: bold;
@@ -469,8 +471,8 @@
       color: #1e1e1e;
       text-transform: uppercase;
       letter-spacing: 0.4px;
-      background: #eaeef2;
-      border-left: 4px solid #2c2c2c;
+      background: #edf4fa;
+      border-left: 4px solid {{ accent_color }};
       padding: 6px 12px;
       margin: 18px 0 8px 0;
       page-break-after: avoid;
@@ -490,7 +492,7 @@
       width: 100%;
       border-collapse: collapse;
       font-size: 10pt;
-      border: 1px solid #6f6f6f;
+      border: 1px solid {{ accent_color }};
     }
 
     .escalation-table th,
@@ -501,7 +503,7 @@
     }
 
     .escalation-table th {
-      background: #2c2c2c;
+      background: {{ accent_color }};
       color: #fff;
       font-weight: 700;
       font-size: 9.5pt;
@@ -517,7 +519,7 @@
     }
 
     .escalation-table tr:nth-child(even) td {
-      background: #f3f4f6;
+      background: #edf4fa;
     }
 
     .term-item {
@@ -562,23 +564,23 @@
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  border: 1.5px solid #6f6f6f;
+  border: 1.5px solid {{ accent_color }};
   {% comment %} border: 1.5px solid #8f8f8f; {% endcomment %}
   background: #fafbfc;
 }
 
 .product-description-table th {
-  background: #2c2c2c;
+  background: {{ accent_color }};
   color: #fff;
   font-size: 9pt;
   font-weight: 700;
   padding: 10px 8px;
   {% comment %} border: 1px solid #5f5f5f; {% endcomment %}
   text-transform: uppercase;
-  border-top: 1px solid #3f3f3f;
-  border-bottom: 1px solid #6a6a6a;
-  border-right: 1px solid #4e4e4e;
-  border-left: 1px solid #4e4e4e;
+  border-top: 1px solid {{ accent_color }};
+  border-bottom: 1px solid {{ accent_color }};
+  border-right: 1px solid {{ accent_color }};
+  border-left: 1px solid {{ accent_color }};
 }
 
 .product-description-table td {
@@ -625,7 +627,7 @@
 }
 
 .product-description-table tr:nth-child(even) td {
-  background: #f3f4f6;
+  background: #edf4fa;
 }
 
 .product-page-title {
@@ -633,7 +635,7 @@
   font-weight: 700;
   color: #1e1e1e;
   text-align: center;
-  border-bottom: 3px solid #2c2c2c;
+  border-bottom: 3px solid {{ accent_color }};
   padding-bottom: 10px;
   margin-bottom: 22px;
   letter-spacing: -0.3px;
@@ -641,7 +643,7 @@
 
 .product-description-card {
   border: 1px solid #cfcfcf;
-  border-top: 4px solid #3a3a3a;
+  border-top: 4px solid {{ accent_color }};
   background: #fafbfc;
   padding: 18px 20px;
 }
@@ -700,7 +702,7 @@
       font-weight: 700;
       color: #1e1e1e;
       text-align: center;
-      border-bottom: 3px solid #2c2c2c;
+      border-bottom: 3px solid {{ accent_color }};
       padding-bottom: 10px;
       margin-bottom: 22px;
       letter-spacing: -0.3px;
@@ -737,10 +739,10 @@
 
     /* CLARIFICATION SECTION */
     .closing-box {
-      background: #f5f7f9;
+      background: #edf4fa;
       padding: 16px 20px;
       margin-bottom: 12px;
-      border-left: 4px solid #3a3a3a;
+      border-left: 4px solid {{ accent_color }};
       border-radius: 4px;
       page-break-inside: avoid;
       break-inside: avoid;
@@ -785,7 +787,7 @@
     }
 
     .sig-line {
-      border-top: 2px solid #2c2c2c;
+      border-top: 2px solid {{ accent_color }};
       width: 75%;
       margin: 0 auto 8px auto;
     }
@@ -865,6 +867,13 @@
       width: 100%;
       margin-bottom: 10px;
       font-weight: 600;
+      font-size: 11pt;
+    }
+
+    .cover-letter .recipient-block {
+      margin-top: 15px;
+      margin-bottom: 15px;
+      line-height: 1.45;
       font-size: 11pt;
     }
 
@@ -967,57 +976,90 @@
 </head>
 <body>
 <div class="container">
-  <!-- HEADER SECTION -->
-  <div class="header">
-    <div class="quotation-title">Techno Commercial Quotation</div>
+  <!-- FIRST PAGE (COVER PAGE) -->
+  {% if cover_page_image_data_uri %}
+  <div style="text-align: center; margin: 0; padding: 0; width: 100%;">
+    <img src="{{ cover_page_image_data_uri }}" style="width: 100%; height: auto; max-height: 100%; display: block; margin: 0 auto;" />
   </div>
-
-  <div class="quotation-subject-block">
-    <div class="qsb-connector">For</div>
-    <div class="qsb-subject">
-      {% if enquiry.subject %}{{ enquiry.subject }}
-      {% elif enquiry.product_name %}{{ enquiry.product_name }}
-      {% else %}—{% endif %}
+  {% else %}
+  <div style="text-align: center; padding-top: 40px; font-family: 'Outfit', 'Inter', sans-serif;">
+    {% if logo_data_uri %}
+    <div style="margin-bottom: 20px;">
+      <img src="{{ logo_data_uri }}" alt="Company Logo" style="max-height: 100px;" />
     </div>
-    <div class="qsb-connector">By</div>
-  </div>
+    {% endif %}
 
-  {% if logo_data_uri %}
-  <div class="quotation-logo-wrap">
-    <img src="{{ logo_data_uri }}" alt="Company Logo" />
+    <div style="font-size: 22px; font-weight: 800; color: #122c41; letter-spacing: 0.5px; margin-bottom: 5px;">
+      STEAM EQUIPMENTS LIMITED
+    </div>
+    <div style="font-size: 13px; color: #475569; font-weight: 600; margin-bottom: 30px;">
+      Engineering Excellence in Steam, Process & Water Analysis Solutions
+    </div>
+
+    <!-- SUMMARY TABLE -->
+    <table style="width: 85%; margin: 0 auto 35px; border-collapse: collapse; border: 1.5px solid #94a3b8; font-size: 12.5px;">
+      <tbody>
+        <tr style="border-bottom: 1.5px solid #94a3b8;">
+          <td style="width: 35%; padding: 12px; font-weight: 700; color: #1e293b; background-color: #edf4fa; border-right: 1.5px solid #94a3b8; text-align: center; text-transform: uppercase; letter-spacing: 0.5px;">EXPERIENCE</td>
+          <td style="width: 65%; padding: 12px; color: #334155; font-weight: 600; text-align: center;">20+ Years of Engineering Excellence</td>
+        </tr>
+        <tr style="border-bottom: 1.5px solid #94a3b8;">
+          <td style="padding: 12px; font-weight: 700; color: #1e293b; background-color: #edf4fa; border-right: 1.5px solid #94a3b8; text-align: center; text-transform: uppercase; letter-spacing: 0.5px;">CERTIFICATION</td>
+          <td style="padding: 12px; color: #334155; font-weight: 600; text-align: center;">ISO 9001:2015 — TÜV SÜD</td>
+        </tr>
+        <tr style="border-bottom: 1.5px solid #94a3b8;">
+          <td style="padding: 12px; font-weight: 700; color: #1e293b; background-color: #edf4fa; border-right: 1.5px solid #94a3b8; text-align: center; text-transform: uppercase; letter-spacing: 0.5px;">FACILITY</td>
+          <td style="padding: 12px; color: #334155; font-weight: 600; text-align: center;">60,000 sq.ft Manufacturing Facility, Pune</td>
+        </tr>
+        <tr style="border-bottom: 1.5px solid #94a3b8;">
+          <td style="padding: 12px; font-weight: 700; color: #1e293b; background-color: #edf4fa; border-right: 1.5px solid #94a3b8; text-align: center; text-transform: uppercase; letter-spacing: 0.5px;">CAPABILITY</td>
+          <td style="padding: 12px; color: #334155; font-weight: 600; text-align: center; line-height: 1.4;">Complete Engineering & Manufacturing under One Roof</td>
+        </tr>
+        <tr>
+          <td style="padding: 12px; font-weight: 700; color: #1e293b; background-color: #edf4fa; border-right: 1.5px solid #94a3b8; text-align: center; text-transform: uppercase; letter-spacing: 0.5px;">REACH</td>
+          <td style="padding: 12px; color: #334155; font-weight: 600; text-align: center;">Pan-India Service Network • Global Exports</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- ADDRESS INFO -->
+    <div style="font-size: 11px; color: #475569; line-height: 1.7; margin-bottom: 50px;">
+      No-44, Tiny Co-Op. Industrial Estate, Kondhwa Budurk, Pune — 411048, Maharashtra, India<br>
+      Phone: 020-26930908, 26930960, 26930961 &bull; Email: sales@steamequipments.com<br>
+      www.steamequipments.com &bull; [QR code placeholder]
+    </div>
+
+    <!-- MOTTO -->
+    <div style="font-size: 14px; font-weight: 700; color: #1e293b; font-style: italic; margin-top: 60px;">
+      “Engineered for Reliability”
+    </div>
   </div>
   {% endif %}
 
-  <!-- CUSTOMER INFO TABLE (page 1 summary) -->
-  <table class="customer-info-table">
-    <tr>
-      <td class="ci-label">Customer Name</td>
-      <td class="ci-value">{{ customer.company_name }}</td>
-    </tr>
-    <tr>
-      <td class="ci-label">Enquiry Subject</td>
-      <td class="ci-value">
-        {% if enquiry.subject %}{{ enquiry.subject }}
-        {% elif enquiry.product_name %}{{ enquiry.product_name }}
-        {% else %}—{% endif %}
-      </td>
-    </tr>
-    <tr>
-      <td class="ci-label">Main-Supplier</td>
-      <td class="ci-value">
-        {{ company_name|upper }}{% if company_city %}, {{ company_city|upper }}{% endif %}
-      </td>
-    </tr>
-    <tr>
-      <td class="ci-label">Offer Date</td>
-      <td class="ci-value">{{ quotation_date }}</td>
-    </tr>
-    <tr>
-      <td class="ci-label">Offer Reference</td>
-      <td class="ci-value">{{ quotation.quotation_number }}</td>
-    </tr>
-  </table>
+  <div class="page-break-before"></div>
+  <div class="product-description-page">
+    <div class="product-page-title" style="text-align: center; border-bottom: 2px solid #122c41; padding-bottom: 8px; margin-bottom: 30px;">
+      PROPOSAL INDEX
+    </div>
+    <table class="product-description-table" style="width: 100%; border-collapse: collapse; border: 1px solid #cbd5e1;">
+      <thead>
+        <tr style="background-color: {{ accent_color }}; color: #fff;">
+          <th style="width: 15%; text-align: center; padding: 10px 14px; border-right: 1px solid #cbd5e1;">SR.</th>
+          <th style="width: 85%; text-align: left; padding: 10px 14px;">SECTION</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sec_name in checked_sections %}
+        <tr>
+          <td class="product-sr-no" style="text-align: center; border-right: 1px solid #cbd5e1; padding: 10px 14px;">{{ forloop.counter }}</td>
+          <td style="padding: 10px 14px; font-weight: 600; color: #334155; font-size: 13px;">{{ sec_name }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 
+  {% if proposal_index.covering_letter %}
   <div class="page-break-before"></div>
 
   <!-- COVER LETTER -->
@@ -1027,116 +1069,75 @@
       <div class="clearfix"></div>
     </div>
 
-    <div class="salutation">Dear Sir/Madam,</div>
+    <div class="recipient-block">
+      To,<br>
+      {% if customer_poc %}<strong>{{ customer_poc.name }}</strong><br>{% endif %}
+      <strong>{{ customer.company_name }}</strong><br>
+      {% if billing_address %}
+        {{ billing_address.address_line|linebreaksbr }}<br>
+        {{ billing_address.city }}{% if billing_address.state %}, {{ billing_address.state }}{% endif %}{% if billing_address.country %} — {{ billing_address.country }}{% endif %}
+      {% else %}
+        {{ customer.city }}{% if customer.state %}, {{ customer.state }}{% endif %}{% if customer.country %} — {{ customer.country }}{% endif %}
+      {% endif %}
+    </div>
 
     <div class="subject-block">
-      Subject: Techno-Commercial Proposal for {% if enquiry.subject %}{{ enquiry.subject }}{% elif enquiry.product_name %}{{ enquiry.product_name }}{% else %}___________________________________________{% endif %}
+      Subject: Introduction of Steam Equipments Limited and Submission of Company Credentials
     </div>
 
-    <div class="reference-line">
-      Reference :- Your Enquiry {% if enquiry.enquiry_number %}{{ enquiry.enquiry_number }}{% else %}_________________________{% endif %} Dated {% if enquiry_date %}{{ enquiry_date }}{% else %}_____________{% endif %}
-    </div>
+    <div class="salutation">Dear Sir/Madam,</div>
 
-    <p>We thank you for your valued enquiry and are pleased to submit our Techno-Commercial Proposal for your kind consideration.</p>
+    <p>Greetings from Steam Equipments Limited.</p>
 
-    <p>With decades of experience in industrial process instrumentation and steam utility solutions, we are committed to delivering reliable, innovative, and cost-effective solutions that enhance plant efficiency, safety, and operational performance. Our products and systems are successfully operating across a wide range of industries, including Power, Oil & Gas, Pharmaceuticals, Food & Beverage, Dairy, Chemicals, Water & Wastewater, Textile, Tyre, Cement, Rice, Paper, Packaging, Plywood, and many others.</p>
+    <p>We are pleased to introduce Steam Equipments Limited as a leading engineering company specializing in steam systems, process engineering solutions, water and steam analysis systems, process instrumentation, heat transfer equipment, pressure reducing stations, condensate recovery systems, and customized engineered packages for power, process, oil & gas, steel, pharmaceutical, food, chemical, paper, sugar, textile, infrastructure, and other industrial sectors.</p>
 
-    <div class="portfolio-title">Our comprehensive product portfolio includes:</div>
+    <p>With over two decades of engineering excellence, we have established ourselves as a trusted partner by delivering reliable, energy-efficient, and innovative solutions that enhance plant performance, improve process reliability, and reduce operating costs.</p>
+
+    <p>Our capabilities include:</p>
+
     <div class="portfolio-grid">
-      <div class="portfolio-col">
-        <ul>
-          <li>Steam & Water Analysis Systems (SWAS)</li>
-          <li>
-            Online Analytical Instruments
-            <ul class="sub-list">
-              <li>pH</li>
-              <li>Conductivity</li>
-              <li>Dissolved Oxygen (DO)</li>
-              <li>Turbidity</li>
-              <li>Silica</li>
-              <li>Phosphate</li>
-              <li>Sodium</li>
-              <li>Chlorine</li>
-              <li>Hydrazine</li>
-              <li>Other process analyzers</li>
-            </ul>
-          </li>
-          <li>
-            SWAS System Components
-            <ul class="sub-list">
-              <li>Sample Coolers</li>
-              <li>Safe & Explosion-Proof Sample Chillers</li>
-              <li>Sample Filters</li>
-              <li>High Temperature/High Pressure Variable Pressure Reducing Stations (VPTS)</li>
-              <li>Thermal Shut-off Valves</li>
-            </ul>
-          </li>
-          <li>Continuous Emission Monitoring Systems (CEMS)</li>
-          <li>
-            Sampling & Process Solutions
-            <ul class="sub-list">
-              <li>Closed-Loop Sampling Systems</li>
-              <li>Custom-Designed Sample Coolers & Chillers</li>
-              <li>Analyzer Shelters</li>
-            </ul>
-          </li>
-        </ul>
-      </div>
-      <div class="portfolio-col">
-        <ul>
-          <li>
-            DM Plant Analyzers
-            <ul class="sub-list">
-              <li>pH</li>
-              <li>ORP</li>
-              <li>Conductivity</li>
-              <li>Dissolved Oxygen (DO)</li>
-              <li>TDS</li>
-              <li>TSS</li>
-              <li>Silica</li>
-              <li>Other process parameters</li>
-            </ul>
-          </li>
-          <li>
-            Steam Utility & Boiler House Solutions
-            <ul class="sub-list">
-              <li>Blowdown Systems</li>
-              <li>Boiler Efficiency Systems</li>
-              <li>Pressure Reducing Stations</li>
-              <li>Condensate Recovery Systems</li>
-              <li>Condensate Pumps</li>
-            </ul>
-          </li>
-          <li>
-            Steam Traps, Valves & Process Line Accessories
-            <ul class="sub-list">
-              <li>Thermodynamic Steam Traps</li>
-              <li>Ball Float Steam Traps</li>
-              <li>Piston Valves</li>
-              <li>Air Vents</li>
-              <li>Y-Type, Basket & Bucket Strainers</li>
-              <li>Moisture Separators</li>
-              <li>Disc Check Valves</li>
-              <li>Sight Glasses</li>
-              <li>Other Process Line Accessories</li>
-            </ul>
-          </li>
+      <div class="portfolio-col" style="width: 100%;">
+        <ul style="list-style-type: disc; padding-left: 20px; margin-bottom: 12px;">
+          <li style="font-weight: normal; font-size: 11pt; color: #1e1e1e; margin-bottom: 4px;">Engineering, design, manufacturing, supply, installation, commissioning, and after-sales support.</li>
+          <li style="font-weight: normal; font-size: 11pt; color: #1e1e1e; margin-bottom: 4px;">Steam and condensate system solutions.</li>
+          <li style="font-weight: normal; font-size: 11pt; color: #1e1e1e; margin-bottom: 4px;">Water & steam quality monitoring systems (SWAS).</li>
+          <li style="font-weight: normal; font-size: 11pt; color: #1e1e1e; margin-bottom: 4px;">Process instrumentation and analyzers.</li>
+          <li style="font-weight: normal; font-size: 11pt; color: #1e1e1e; margin-bottom: 4px;">Pressure reducing and desuperheating stations.</li>
+          <li style="font-weight: normal; font-size: 11pt; color: #1e1e1e; margin-bottom: 4px;">Heat exchangers, pressure vessels, and fabricated process equipment.</li>
+          <li style="font-weight: normal; font-size: 11pt; color: #1e1e1e; margin-bottom: 4px;">Chemical dosing and injection systems.</li>
+          <li style="font-weight: normal; font-size: 11pt; color: #1e1e1e; margin-bottom: 4px;">Customized skid-mounted process packages.</li>
+          <li style="font-weight: normal; font-size: 11pt; color: #1e1e1e; margin-bottom: 4px;">Energy audits and steam system optimization.</li>
+          <li style="font-weight: normal; font-size: 11pt; color: #1e1e1e; margin-bottom: 4px;">Comprehensive AMC, maintenance, and field service support.</li>
         </ul>
       </div>
     </div>
 
-    <p>We sincerely appreciate the opportunity to participate in your requirement and assure you of our best attention and support at every stage of the project. We look forward to the opportunity of serving your organization and establishing a long-term, mutually beneficial business relationship.</p>
+    <p>Our manufacturing facility, experienced engineering team, and stringent quality systems enable us to execute projects from concept to commissioning while meeting international quality and safety standards.</p>
 
-    <p>Should you require any additional information or technical clarification, please feel free to contact the undersigned at your convenience.</p>
+    <p>Enclosed for your kind reference are our company profile, product portfolio, technical credentials, and relevant documents. We would be honored to be considered for your current and future projects and look forward to the opportunity of becoming an approved supplier and long-term engineering partner.</p>
 
-    <p>Thank you once again for your valuable enquiry.</p>
+    <p>We assure you of our commitment to delivering quality products, competitive pricing, timely deliveries, and responsive customer support.</p>
+
+    <p>Should you require any additional information or wish to discuss your project requirements, our team will be pleased to assist you.</p>
+
+    <p>Thank you for your valuable time and consideration. We look forward to establishing a mutually beneficial business relationship.</p>
 
     <div class="sig-block">
-      <div style="margin-bottom: 5px;">Kind Regards,</div>
-      <div class="sig-company">For STEAM EQUIPMENTS LTD.</div>
+      <div style="margin-bottom: 5px;">Yours faithfully,</div>
+      <div class="sig-company">For Steam Equipments Limited</div>
+      <div style="margin-bottom: 40px;">Authorized Signatory</div>
+      <div class="sig-details">
+        Name: {{ prepared_by|default:"_________" }}<br>
+        Designation: {% if enquiry.assigned_to %}Sales Representative{% else %}_______{% endif %}<br>
+        Mobile: {% if enquiry.assigned_to.profile.phone %}{{ enquiry.assigned_to.profile.phone }}{% else %}________{% endif %}<br>
+        Email: {% if enquiry.assigned_to.email %}{{ enquiry.assigned_to.email }}{% else %}_________{% endif %}<br>
+        Website: www.steamequipments.com
+      </div>
     </div>
   </div>
+  {% endif %}
 
+  {% if proposal_index.product_description %}
   <div class="page-break-before"></div>
 
   <div class="product-description-page">
@@ -1174,10 +1175,261 @@
     </tbody>
   </table>
 </div>
+{% endif %}
 
 
+  {% if proposal_index.scope_of_supply %}
+  {% if quotation.scope_of_supply or quotation.scope_boundary_matrix %}
+  <div class="page-break-before"></div>
+  <div class="product-description-page">
+    {% if quotation.scope_of_supply %}
+    <div class="product-page-title">SCOPE OF SUPPLY</div>
+    <table class="product-description-table" style="margin-bottom: 40px; width: 100%;">
+      <thead>
+        <tr>
+          <th style="width: 10%; text-align: center;">SR.</th>
+          <th style="width: 70%; text-align: left;">ITEM</th>
+          <th style="width: 20%; text-align: left;">QTY</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s_item in quotation.scope_of_supply %}
+        <tr>
+          <td class="product-sr-no" style="text-align: center;">{{ forloop.counter }}</td>
+          <td><div class="product-item-name" style="font-weight: 500; font-size: 13px;">{{ s_item.item }}</div></td>
+          <td><div class="product-item-name" style="font-weight: 500; font-size: 13px;">{{ s_item.qty }}</div></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if quotation.scope_boundary_matrix %}
+    <div class="product-page-title" style="margin-top: 20px;">SCOPE BOUNDARY MATRIX</div>
+    <table class="product-description-table" style="width: 100%; border-collapse: collapse; border: 1.5px solid {{ accent_color }};">
+      <thead>
+        <tr>
+          <th style="width: 50%; text-align: left; background-color: #edf4fa; color: {{ accent_color }}; border-bottom: 2px solid {{ accent_color }}; border-right: 1px solid {{ accent_color }}; padding: 10px 14px;">Included</th>
+          <th style="width: 50%; text-align: left; background-color: #edf4fa; color: {{ accent_color }}; border-bottom: 2px solid {{ accent_color }}; padding: 10px 14px;">Not Included</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td style="vertical-align: top; padding: 15px; background-color: #edf4fa; border-right: 1px solid {{ accent_color }}; text-align: left;">
+            <ul style="margin: 0; padding-left: 15px; font-size: 12.5px; line-height: 1.8; list-style-type: disc; color: #1e1e1e;">
+              {% for opt_key, opt_val in quotation.scope_boundary_matrix.items %}
+                {% if opt_val %}
+                  <li style="font-weight: 600;">{{ opt_key }}</li>
+                {% endif %}
+              {% endfor %}
+            </ul>
+          </td>
+          <td style="vertical-align: top; padding: 15px; background-color: #fff; text-align: left;">
+            <ul style="margin: 0; padding-left: 15px; font-size: 12.5px; line-height: 1.8; list-style-type: disc; color: #1e1e1e;">
+              {% for opt_key, opt_val in quotation.scope_boundary_matrix.items %}
+                {% if not opt_val %}
+                  <li style="opacity: 0.85;">{{ opt_key }}</li>
+                {% endif %}
+              {% endfor %}
+            </ul>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% endif %}
+
+  {% if proposal_index.technical_compliance %}
+  {% if quotation.technical_compliance %}
+  <div class="page-break-before"></div>
+  <div class="product-description-page">
+    <div class="product-page-title">TECHNICAL COMPLIANCE MATRIX</div>
+    <table class="product-description-table" style="width: 100%; border-collapse: collapse; border: 1.5px solid {{ accent_color }};">
+      <thead>
+        <tr>
+          <th style="width: 10%; text-align: center; border-bottom: 2px solid {{ accent_color }}; border-right: 1px solid {{ accent_color }}; background-color: #edf4fa; color: {{ accent_color }};">Sr.</th>
+          <th style="width: 45%; text-align: left; border-bottom: 2px solid {{ accent_color }}; border-right: 1px solid {{ accent_color }}; padding: 10px 14px; background-color: #edf4fa; color: {{ accent_color }};">Customer Specification</th>
+          <th style="width: 45%; text-align: left; border-bottom: 2px solid {{ accent_color }}; padding: 10px 14px; background-color: #edf4fa; color: {{ accent_color }};">Compliance Remarks/Reference</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for spec in quotation.technical_compliance %}
+        <tr>
+          <td class="product-sr-no" style="text-align: center; border-right: 1px solid {{ accent_color }}; padding: 10px 14px;">{{ forloop.counter }}</td>
+          <td style="border-right: 1px solid {{ accent_color }}; padding: 10px 14px; vertical-align: top;">
+            <div style="font-size: 12.5px; color: #334155; line-height: 1.5; font-weight: 500;">{{ spec.customer_specification }}</div>
+          </td>
+          <td style="padding: 10px 14px; vertical-align: top;">
+            <div style="font-size: 12.5px; line-height: 1.5;">
+              <span style="font-weight: 700; color: #1e1e1e;">
+                [{{ spec.compliance }}]
+              </span>
+              {% if spec.remarks %}
+                <span style="color: #475569; font-weight: 500;"> - {{ spec.remarks }}</span>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% endif %}
+
+  {% if proposal_index.exclusions_deliverables %}
+  {% if quotation.exclusions_deliverables %}
+  <div class="page-break-before"></div>
+  <div class="product-description-page">
+    <div class="product-page-title">LIST OF DELIVERABLES</div>
+    <div style="margin-bottom: 40px; padding: 15px 20px; background-color: #edf4fa; border: 1.5px solid {{ accent_color }}; border-radius: 6px;">
+      <ul style="margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.8; list-style-type: disc; color: #1e1e1e;">
+        {% for k, val in quotation.exclusions_deliverables.items %}
+          {% if val %}
+            <li style="font-weight: 600; color: #1e1e1e;">{{ k }}</li>
+          {% endif %}
+        {% endfor %}
+        {% if not quotation.exclusions_deliverables %}
+          <span style="color: #94a3b8; font-style: italic;">None selected</span>
+        {% endif %}
+      </ul>
+    </div>
+
+    <div class="product-page-title" style="margin-top: 30px;">EXCLUSIONS</div>
+    <div style="padding: 15px 20px; background-color: #fff; border: 1.5px solid {{ accent_color }}; border-radius: 6px;">
+      <ul style="margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.8; list-style-type: disc; color: #1e1e1e;">
+        {% for k, val in quotation.exclusions_deliverables.items %}
+          {% if not val %}
+            <li style="opacity: 0.85; color: #1e1e1e;">{{ k }}</li>
+          {% endif %}
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+  {% endif %}
+
+  {% if proposal_index.warranty_support %}
+  <div class="page-break-before"></div>
+  <div class="product-description-page">
+    <div class="product-page-title" style="text-align: center; border-bottom: 2px solid #122c41; padding-bottom: 8px; margin-bottom: 30px;">
+      WARRANTY, SPARES & AFTER-SALES SUPPORT
+    </div>
+
+    <!-- Warranty Matrix -->
+    <div style="border-left: 4px solid #122c41; padding-left: 10px; margin-bottom: 15px; font-weight: 700; font-size: 14px; color: #122c41;">
+      WARRANTY MATRIX
+    </div>
+    <table class="product-description-table" style="width: 100%; border-collapse: collapse; border: 1.5px solid {{ accent_color }}; margin-bottom: 12px;">
+      <thead>
+        <tr>
+          <th style="width: 40%; text-align: left; background-color: {{ accent_color }}; color: #fff; padding: 8px 12px; border-right: 1px solid {{ accent_color }};">ITEM</th>
+          <th style="width: 60%; text-align: left; background-color: {{ accent_color }}; color: #fff; padding: 8px 12px;">WARRANTY</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item, warranty in quotation.warranty_matrix.items %}
+        <tr>
+          <td style="font-weight: 500; font-size: 12.5px; color: #334155; border-right: 1px solid {{ accent_color }}; padding: 10px 12px; border-bottom: 1px solid {{ accent_color }}; background-color: #edf4fa;">
+            {{ item }}
+          </td>
+          <td style="font-size: 12.5px; color: #475569; padding: 10px 12px; border-bottom: 1px solid {{ accent_color }}; background-color: #fff;">
+            {{ warranty }}
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td style="font-weight: 500; font-size: 12.5px; color: #334155; border-right: 1px solid #cbd5e1; padding: 10px 12px; border-bottom: 1px solid #cbd5e1; background-color: #f8fafc;">Mechanical components</td>
+          <td style="font-size: 12.5px; color: #475569; padding: 10px 12px; border-bottom: 1px solid #cbd5e1; background-color: #fff;">18 months from invoice / 12 months from commissioning, whichever earlier</td>
+        </tr>
+        <tr>
+          <td style="font-weight: 500; font-size: 12.5px; color: #334155; border-right: 1px solid {{ accent_color }}; padding: 10px 12px; border-bottom: 1px solid {{ accent_color }}; background-color: #edf4fa;">Mechanical components</td>
+          <td style="font-size: 12.5px; color: #475569; padding: 10px 12px; border-bottom: 1px solid {{ accent_color }}; background-color: #fff;">18 months from invoice / 12 months from commissioning, whichever earlier</td>
+        </tr>
+        <tr>
+          <td style="font-weight: 500; font-size: 12.5px; color: #334155; border-right: 1px solid {{ accent_color }}; padding: 10px 12px; border-bottom: 1px solid {{ accent_color }}; background-color: #edf4fa;">Electrical components</td>
+          <td style="font-size: 12.5px; color: #475569; padding: 10px 12px; border-bottom: 1px solid {{ accent_color }}; background-color: #fff;">18 months from invoice / 12 months from commissioning, whichever earlier</td>
+        </tr>
+        <tr>
+          <td style="font-weight: 500; font-size: 12.5px; color: #334155; border-right: 1px solid {{ accent_color }}; padding: 10px 12px; border-bottom: 1px solid {{ accent_color }}; background-color: #edf4fa;">Software</td>
+          <td style="font-size: 12.5px; color: #475569; padding: 10px 12px; border-bottom: 1px solid {{ accent_color }}; background-color: #fff;">12 months</td>
+        </tr>
+        <tr>
+          <td style="font-weight: 500; font-size: 12.5px; color: #334155; border-right: 1px solid {{ accent_color }}; padding: 10px 12px; border-bottom: 1px solid {{ accent_color }}; background-color: #edf4fa;">Consumables (chemicals, gases)</td>
+          <td style="font-size: 12.5px; color: #475569; padding: 10px 12px; border-bottom: 1px solid {{ accent_color }}; background-color: #fff;">Excluded</td>
+        </tr>
+        <tr>
+          <td style="font-weight: 500; font-size: 12.5px; color: #334155; border-right: 1px solid {{ accent_color }}; padding: 10px 12px; background-color: #edf4fa;">Glass sensors</td>
+          <td style="font-size: 12.5px; color: #475569; padding: 10px 12px; background-color: #fff;">Excluded</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p style="margin: 0 0 30px; font-size: 11px; line-height: 1.5; color: #64748b; font-style: italic;">
+      Warranty excludes damage resulting from mishandling, improper storage, negligence, unauthorized modifications or repairs,
+      misuse, abuse, accident, or operation not in accordance with our installation, operating, or maintenance instructions or by
+      personnel not authorized by us; defects or deterioration caused by corrosion, erosion, scaling, chemical attack. Warranty
+      extension and AMC options available on request.
+    </p>
+
+    <!-- Recommended Spares -->
+    {% if quotation.recommended_spares %}
+    <div>
+      <div style="border-left: 4px solid #122c41; padding-left: 10px; margin-bottom: 15px; font-weight: 700; font-size: 14px; color: #122c41;">
+        RECOMMENDED SPARES (2-YEAR OPERATION)
+      </div>
+      <table class="product-description-table" style="width: 100%; border-collapse: collapse; border: 1.5px solid {{ accent_color }}; margin-bottom: 30px;">
+        <thead>
+          <tr>
+            <th style="width: 40%; text-align: left; background-color: {{ accent_color }}; color: #fff; padding: 8px 12px; border-right: 1px solid {{ accent_color }};">SPARE</th>
+            <th style="width: 20%; text-align: left; background-color: {{ accent_color }}; color: #fff; padding: 8px 12px; border-right: 1px solid {{ accent_color }};">TYPE</th>
+            <th style="width: 20%; text-align: left; background-color: {{ accent_color }}; color: #fff; padding: 8px 12px; border-right: 1px solid {{ accent_color }};">RECOMMENDED QTY</th>
+            <th style="width: 20%; text-align: left; background-color: {{ accent_color }}; color: #fff; padding: 8px 12px;">LEAD TIME</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for spare in quotation.recommended_spares %}
+          <tr>
+            <td style="font-weight: 500; font-size: 12.5px; color: #334155; border-right: 1px solid {{ accent_color }}; padding: 8px 12px; border-bottom: 1px solid {{ accent_color }};">{{ spare.spare }}</td>
+            <td style="font-size: 12.5px; color: #475569; border-right: 1px solid {{ accent_color }}; padding: 8px 12px; border-bottom: 1px solid {{ accent_color }};">{{ spare.type }}</td>
+            <td style="font-size: 12.5px; color: #475569; border-right: 1px solid {{ accent_color }}; padding: 8px 12px; border-bottom: 1px solid {{ accent_color }};">{{ spare.recommended_qty }}</td>
+            <td style="font-size: 12.5px; color: #475569; padding: 8px 12px; border-bottom: 1px solid {{ accent_color }};">{{ spare.lead_time }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <!-- After-Sales Support -->
+    <div style="border-left: 4px solid #122c41; padding-left: 10px; margin-bottom: 15px; font-weight: 700; font-size: 14px; color: #122c41;">
+      AFTER-SALES SUPPORT
+    </div>
+    <div style="display: block; margin-top: 10px;">
+      {% for k, val in quotation.after_sales_support.items %}
+        {% if val %}
+          <span style="display: inline-block; margin-right: 10px; margin-bottom: 10px; padding: 6px 14px; background-color: #edf4fa; border: 1px solid {{ accent_color }}; border-radius: 4px; font-size: 12px; font-weight: 600; color: #334155;">
+            {{ k }}
+          </span>
+        {% endif %}
+      {% empty %}
+        <span style="display: inline-block; margin-right: 10px; margin-bottom: 10px; padding: 6px 14px; background-color: #edf4fa; border: 1px solid {{ accent_color }}; border-radius: 4px; font-size: 12px; font-weight: 600; color: #334155;">24×7 Support</span>
+        <span style="display: inline-block; margin-right: 10px; margin-bottom: 10px; padding: 6px 14px; background-color: #edf4fa; border: 1px solid {{ accent_color }}; border-radius: 4px; font-size: 12px; font-weight: 600; color: #334155;">Remote Support</span>
+        <span style="display: inline-block; margin-right: 10px; margin-bottom: 10px; padding: 6px 14px; background-color: #edf4fa; border: 1px solid {{ accent_color }}; border-radius: 4px; font-size: 12px; font-weight: 600; color: #334155;">Annual Maintenance Contract</span>
+        <span style="display: inline-block; margin-right: 10px; margin-bottom: 10px; padding: 6px 14px; background-color: #edf4fa; border: 1px solid {{ accent_color }}; border-radius: 4px; font-size: 12px; font-weight: 600; color: #334155;">Calibration</span>
+        <span style="display: inline-block; margin-right: 10px; margin-bottom: 10px; padding: 6px 14px; background-color: #edf4fa; border: 1px solid {{ accent_color }}; border-radius: 4px; font-size: 12px; font-weight: 600; color: #334155;">Operator Training</span>
+        <span style="display: inline-block; margin-right: 10px; margin-bottom: 10px; padding: 6px 14px; background-color: #edf4fa; border: 1px solid {{ accent_color }}; border-radius: 4px; font-size: 12px; font-weight: 600; color: #334155;">Site Visits</span>
+        <span style="display: inline-block; margin-right: 10px; margin-bottom: 10px; padding: 6px 14px; background-color: #edf4fa; border: 1px solid {{ accent_color }}; border-radius: 4px; font-size: 12px; font-weight: 600; color: #334155;">Emergency Breakdown</span>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
 
 
+  {% if proposal_index.price_schedule %}
+  <div class="page-break-before"></div>
 
   <!-- PRICE SCHEDULE TABLE - ENHANCED DESCRIPTION COLUMN WIDTH -->
   <div class="section-title">PRICE SCHEDULE</div>
@@ -1261,6 +1513,7 @@
     <div class="words-value">{{ amount_in_words }}</div>
   </div>
   {% endif %}
+  {% endif %}
 
   <!-- filler note -->
   {% comment %}
@@ -1270,6 +1523,7 @@
   {% endcomment %}
 
   <!-- TERMS & CONDITIONS SECTION -->
+  {% if proposal_index.commercial_terms %}
   {% if terms %}
   <div class="page-break-before"></div>
   <div class="terms-section">
@@ -1385,9 +1639,12 @@
     </div>
   </div>
   {% endif %}
+  {% endif %}
 
   {# ===== ESCALATION METRICS (after Commercial Terms & Conditions box) ===== #}
+  {% if proposal_index.escalation_matrix %}
   {% if terms.escalation_metrics %}
+  <div class="page-break-before"></div>
   <div class="escalation-section">
     <div class="section-title">ESCALATION METRICS</div>
     <table class="escalation-table">
@@ -1409,6 +1666,7 @@
       </tbody>
     </table>
   </div>
+  {% endif %}
   {% endif %}
 
   <!-- CLOSING SECTION CONTAINER (KEEPS BANK DETAILS, CLARIFICATION, AND SIGNATURES TOGETHER) -->

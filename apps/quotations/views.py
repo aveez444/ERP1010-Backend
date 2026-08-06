@@ -10,17 +10,8 @@ from core.mixins import ModelPermissionMixin
 from apps.accounts.models import TenantUser
 from .models import Quotation, QuotationAttachment
 from .serializers import QuotationSerializer, QuotationAttachmentSerializer
-
-
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.decorators import action
-from rest_framework.response import Response
-from rest_framework.exceptions import PermissionDenied
-from core.viewsets import TenantModelViewSet
-from core.mixins import ModelPermissionMixin
-from apps.accounts.models import TenantUser
-from .models import Quotation, QuotationAttachment
-from .serializers import QuotationSerializer, QuotationAttachmentSerializer
+import os
+from django.core.files.base import ContentFile
 
 
 class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
@@ -42,6 +33,98 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
             return queryset.filter(enquiry__assigned_to=self.request.user)
 
         return queryset
+
+    def perform_create(self, serializer):
+        # Save the quotation
+        quotation = serializer.save(tenant=self.request.tenant)
+        
+        # Now copy any default documents if specified in default_docs_to_copy
+        default_docs_to_copy = self.request.data.get('default_docs_to_copy', [])
+        if default_docs_to_copy:
+            try:
+                from apps.documents.models import TenantLetterhead
+                lh = TenantLetterhead.objects.get(tenant=self.request.tenant)
+                
+                # Mapping of ID/key to (Document Name, file field)
+                mappings = {
+                    'profile': ('Company Profile', lh.default_company_profile),
+                    'capability': ('Manufacturing Capability and Quality Assurance', lh.default_manufacturing_capability),
+                    'references': ('Customer & Project References', lh.default_customer_references),
+                }
+                
+                for doc_id in default_docs_to_copy:
+                    if doc_id in mappings:
+                        doc_name, field = mappings[doc_id]
+                        if field:
+                            # Read file content
+                            field.open()
+                            content = field.read()
+                            field.close()
+                            
+                            # Create new QuotationAttachment
+                            attachment = QuotationAttachment(quotation=quotation)
+                            orig_filename = os.path.basename(field.name)
+                            # Clean filename if it already starts with category name
+                            clean_filename = orig_filename
+                            if orig_filename.startswith(f"{doc_name} - "):
+                                clean_filename = orig_filename[len(f"{doc_name} - "):]
+                            
+                            new_filename = f"{doc_name} - {clean_filename}"
+                            attachment.file.save(
+                                new_filename,
+                                ContentFile(content),
+                                save=True
+                            )
+            except TenantLetterhead.DoesNotExist:
+                pass
+            except Exception as e:
+                print("Error copying default documents:", e)
+
+    def perform_update(self, serializer):
+        # Save the quotation
+        quotation = serializer.save()
+        
+        # Now copy any default documents if specified in default_docs_to_copy
+        default_docs_to_copy = self.request.data.get('default_docs_to_copy', [])
+        if default_docs_to_copy:
+            try:
+                from apps.documents.models import TenantLetterhead
+                lh = TenantLetterhead.objects.get(tenant=self.request.tenant)
+                
+                # Mapping of ID/key to (Document Name, file field)
+                mappings = {
+                    'profile': ('Company Profile', lh.default_company_profile),
+                    'capability': ('Manufacturing Capability and Quality Assurance', lh.default_manufacturing_capability),
+                    'references': ('Customer & Project References', lh.default_customer_references),
+                }
+                
+                for doc_id in default_docs_to_copy:
+                    if doc_id in mappings:
+                        doc_name, field = mappings[doc_id]
+                        if field:
+                            # Read file content
+                            field.open()
+                            content = field.read()
+                            field.close()
+                            
+                            # Create new QuotationAttachment
+                            attachment = QuotationAttachment(quotation=quotation)
+                            orig_filename = os.path.basename(field.name)
+                            # Clean filename if it already starts with category name
+                            clean_filename = orig_filename
+                            if orig_filename.startswith(f"{doc_name} - "):
+                                clean_filename = orig_filename[len(f"{doc_name} - "):]
+                            
+                            new_filename = f"{doc_name} - {clean_filename}"
+                            attachment.file.save(
+                                new_filename,
+                                ContentFile(content),
+                                save=True
+                            )
+            except TenantLetterhead.DoesNotExist:
+                pass
+            except Exception as e:
+                print("Error copying default documents in update:", e)
 
     def _require_manager(self, request):
         tenant_user = TenantUser.objects.filter(

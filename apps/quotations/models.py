@@ -5,6 +5,45 @@ from core.mixins import TenantModelMixin
 from apps.enquiries.models import Enquiry
 
 
+def default_warranty_matrix():
+    return {
+        'Mechanical components': '18 months from invoice / 12 months from commissioning, whichever earlier',
+        'Electrical components': '18 months from invoice / 12 months from commissioning, whichever earlier',
+        'Software': '12 months',
+        'Consumables (chemicals, gases)': 'Excluded',
+        'Glass sensors': 'Excluded'
+    }
+
+
+def default_after_sales_support():
+    return {
+        '24×7 Support': False,
+        'Remote Support': False,
+        'Annual Maintenance Contract': False,
+        'Calibration': False,
+        'Operator Training': False,
+        'Site Visits': False,
+        'Emergency Breakdown': False
+    }
+
+
+def default_proposal_index():
+    return {
+        'Company Profile & Steam Equipments': True,
+        'Manufacturing Capability & Quality Assurance': True,
+        'Customer & Project References': True,
+        'Covering Letter': True,
+        'Scope of Supply & Scope Matrix': True,
+        'Technical Compliance Matrix': True,
+        'Product Description': True,
+        'Price Schedule': True,
+        'Commercial Terms & Conditions': True,
+        'Exclusions & List of Deliverables': True,
+        'Warranty Spares & After Sales Support': True,
+        'Escalation Matrix': True
+    }
+
+
 class Quotation(TenantModelMixin):
 
     REVIEW_STATUS = [
@@ -34,6 +73,8 @@ class Quotation(TenantModelMixin):
         Enquiry, on_delete=models.CASCADE, related_name="quotation"
     )
 
+    quotation_type = models.CharField(max_length=50, default='Projects')
+
     po_number = models.CharField(max_length=100, blank=True)
     po_date = models.DateField(null=True, blank=True)
     valid_till_date = models.DateField(null=True, blank=True)
@@ -54,6 +95,14 @@ class Quotation(TenantModelMixin):
     grand_total = models.DecimalField(max_digits=15, decimal_places=2, default=0)
 
     is_active = models.BooleanField(default=True)
+    scope_of_supply = models.JSONField(default=list, blank=True)
+    scope_boundary_matrix = models.JSONField(default=dict, blank=True)
+    technical_compliance = models.JSONField(default=list, blank=True)
+    exclusions_deliverables = models.JSONField(default=dict, blank=True)
+    warranty_matrix = models.JSONField(default=default_warranty_matrix, blank=True)
+    recommended_spares = models.JSONField(default=list, blank=True)
+    after_sales_support = models.JSONField(default=default_after_sales_support, blank=True)
+    proposal_index = models.JSONField(default=default_proposal_index, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def save(self, *args, **kwargs):

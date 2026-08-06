@@ -27,10 +27,10 @@
 
     @page :first {
       /* Letterhead geometry, measured on the tenant PDF (mm from page top):
-         header box ends 57.7 · footer rule 274.1 · page height 297.
-         Margins sit just clear of both, maximising usable height on page 1.
-         Increased margin-bottom to clear the footer line and push overflowing content to page 2. */
-      margin-top: 62mm;
+         header rule ends 45.9 · page height 297.
+         Margins sit just clear of it, maximising usable height on page 1.
+         Increased margin-bottom to push overflowing content to page 2. */
+      margin-top: 49mm;
       margin-bottom: 45mm;
     }
 
@@ -50,7 +50,7 @@
     /* ========== HEADER (Monochrome) ========== */
     .header {
       text-align: center;
-      border-bottom: 3px solid #2c2c2c;
+      border-bottom: 3px solid {{ accent_color }};
       padding-bottom: 12px;
       margin-bottom: 24px;
       overflow: hidden;
@@ -84,7 +84,7 @@
       font-size: 14pt;
       font-weight: 700;
       color: #2c2c2c;
-      background: #eaeef2;
+      background: #edf4fa;
       padding: 5px 14px;
       border-radius: 6px;
       display: inline-block;
@@ -97,7 +97,7 @@
     }
 
     .status-badge span {
-      background: #eaeef2;
+      background: #edf4fa;
       padding: 3px 10px;
       border-radius: 20px;
       text-transform: uppercase;
@@ -173,10 +173,10 @@
     .reference-box {
       margin-bottom: 20px;
       padding: 10px 14px;
-      background: #f4f5f7;
+      background: #edf4fa;
       border-radius: 6px;
       font-size: 9.8pt;
-      border-left: 3px solid #2c2c2c;
+      border-left: 3px solid {{ accent_color }};
     }
 
     .reference-grid {
@@ -205,7 +205,7 @@
       width: 100%;
       border-collapse: collapse;
       font-size: 10pt;
-      border: 1px solid #6f6f6f;
+      border: 1.5px solid {{ accent_color }};
     }
 
     .escalation-table th,
@@ -216,7 +216,7 @@
     }
 
     .escalation-table th {
-      background: #2c2c2c;
+      background: {{ accent_color }};
       color: #fff;
       font-weight: 700;
       font-size: 9.5pt;
@@ -232,7 +232,7 @@
     }
 
     .escalation-table tr:nth-child(even) td {
-      background: #f3f4f6;
+      background: #edf4fa;
     }
 
     /* ========== ACKNOWLEDGEMENT NOTE (closes page 1) ==========
@@ -285,7 +285,7 @@
       letter-spacing: 0.8px;
       margin-top: 22px;
       margin-bottom: 8px;
-      border-bottom: 1.5px solid #2c2c2c;
+      border-bottom: 1.5px solid {{ accent_color }};
       padding-bottom: 4px;
       /* never leave a heading stranded at the foot of a page — if the content
          that follows breaks to the next page, the heading goes with it */
@@ -309,14 +309,14 @@
     }
 
     .items-table th {
-      background: #2c2c2c;
+      background: {{ accent_color }};
       color: white;
       font-size: 9pt;
       font-weight: 700;
       padding: 8px 6px;
       text-align: left;
       text-transform: uppercase;
-      border: 1px solid #2c2c2c;
+      border: 1px solid {{ accent_color }};
     }
 
     .items-table td {
@@ -355,7 +355,7 @@
 
     .job-code {
       font-size: 8pt;
-      background: #ececec;
+      background: #edf2f7;
       padding: 2px 6px;
       border-radius: 3px;
       display: inline-block;
@@ -375,7 +375,7 @@
     .totals-card {
       width: 300px;
       background: #ffffff;
-      border: 2px solid #3a3a3a;
+      border: 2px solid {{ accent_color }};
       border-radius: 6px;
       overflow: hidden;
       box-shadow: 0 1px 3px rgba(0,0,0,0.03);
@@ -406,7 +406,7 @@
     }
 
     .total-line.grand-total {
-      background: #2c2c2c;
+      background: {{ accent_color }};
       border-bottom: none;
       padding: 8px 12px;
     }
@@ -421,8 +421,8 @@
     .amount-words {
       margin-top: 14px;
       padding: 10px 14px;
-      background: #f2f4f6;
-      border-left: 4px solid #3a3a3a;
+      background: #edf4fa;
+      border-left: 4px solid {{ accent_color }};
       border-radius: 4px;
       page-break-inside: avoid;
       break-inside: avoid;
@@ -478,7 +478,7 @@
 
     /* ========== TERMS & CONDITIONS ========== */
     .terms-box {
-      border: 1px solid #9a9a9a;
+      border: 1.5px solid {{ accent_color }};
       padding: 12px 18px;
       background: #fefefe;
       border-radius: 4px;
@@ -488,7 +488,7 @@
 
     .term-item {
       padding: 7px 0;
-      border-bottom: 1px solid #9a9a9a;
+      border-bottom: 1px solid {{ accent_color }};
       overflow: hidden;
       page-break-inside: avoid;
       break-inside: avoid;
@@ -522,7 +522,7 @@
 
     /* ========== BANK DETAILS ========== */
     .bank-box {
-      border: 1px solid #ccc;
+      border: 1.5px solid {{ accent_color }};
       padding: 14px 18px;
       margin: 20px 0 28px 0;
       background: #fafbfc;
@@ -537,7 +537,7 @@
       color: #2c2c2c;
       margin-bottom: 10px;
       padding-bottom: 4px;
-      border-bottom: 2px solid #2c2c2c;
+      border-bottom: 2px solid {{ accent_color }};
     }
 
     .bank-grid {
@@ -571,10 +571,10 @@
 
     /* ========== SIGNATURES & CLOSING ========== */
     .closing-box {
-      background: #f5f7f9;
+      background: #edf4fa;
       padding: 14px 18px;
       margin-bottom: 15px;
-      border-left: 4px solid #3a3a3a;
+      border-left: 4px solid {{ accent_color }};
       border-radius: 4px;
       page-break-inside: avoid;
       break-inside: avoid;
@@ -617,7 +617,7 @@
     }
 
     .sig-line {
-      border-top: 2px solid #2c2c2c;
+      border-top: 2px solid {{ accent_color }};
       width: 75%;
       margin: 0 auto 10px auto;
     }
@@ -648,7 +648,7 @@
       font-size: 8.5pt;
       font-weight: 600;
       color: #2c2c2c;
-      background: #eef0f2;
+      background: #edf4fa;
       display: inline-block;
       padding: 5px 20px;
       border-radius: 30px;

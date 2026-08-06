@@ -23,6 +23,7 @@ from .pdf_engine import generate_quotation_pdf, split_gst, amount_in_words
 
 _LOGO_PATH     = Path(__file__).resolve().parent / 'assets' / 'logo.jpeg'
 _TUV_LOGO_PATH = Path(__file__).resolve().parent / 'assets' / 'tuv_logo.png'
+_ISO_LOGO_PATH = Path(__file__).resolve().parent / 'assets' / 'logo_iso.png'
 
 
 def _logo_data_uri() -> str:
@@ -44,17 +45,61 @@ def _tuv_logo_bytes() -> bytes | None:
         return None
 
 
+def _iso_logo_bytes() -> bytes | None:
+    """Raw bytes of the logo + ISO strip used on continuation pages."""
+    try:
+        with _ISO_LOGO_PATH.open('rb') as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+_COVER_PAGE_IMAGE_PATH = Path(__file__).resolve().parent / 'assets' / 'company_letterhead_content.jpg'
+
+
+def _cover_page_image_data_uri() -> str:
+    """Read the bundled quotation cover page image and return it as a base64 data URI."""
+    try:
+        with _COVER_PAGE_IMAGE_PATH.open('rb') as fh:
+            encoded = base64.b64encode(fh.read()).decode('ascii')
+        return f'data:image/jpeg;base64,{encoded}'
+    except OSError:
+        return ''
+
+
 # Placement of the TUV badge on page 1, in millimetres from the page's
 # top-left corner: (x0, y0, x1, y1).
 #
 # Measured off the rendered composite of the tenant letterhead:
-#   • the bordered header box spans y 20.4mm .. 57.7mm
-#   • the Steam Equipments logo sits at x 7..57mm, y 23..39mm
+#   • the header block ends at the rule at y 45.9mm
+#   • the Steam Equipments logo sits at x 7..57mm, y 6.3..29mm
 #   • the company address block starts at x≈135.7mm
 # The badge is centred in the blank strip between them (centre x≈97mm) and
-# vertically aligned with the logo (centre y≈33mm), 20mm tall. The PNG is
+# vertically aligned with the logo (centre y≈20.4mm), 20mm tall. The PNG is
 # 643x576 (aspect 1.116), so 20mm tall ≈ 22.3mm wide.
-TUV_BADGE_RECT_MM = (85.85, 25.5, 108.15, 45.5)
+#
+# These are page coordinates, not letterhead-relative ones, so they track the
+# letterhead's placement in overlay_on_letterhead(). They were shifted up by
+# 12.6mm when that function stopped vertically centring the Letter-sized
+# letterhead on the A4 page — if the letterhead's placement changes again,
+# these y values must move with it.
+TUV_BADGE_RECT_MM = (85.85, 12.9, 108.15, 32.9)
+
+
+# Placement of the logo + ISO strip on the quotation's continuation pages
+# (page 2 onwards), which carry no letterhead. Same mm-from-top-left convention:
+# (x0, y0, x1, y1) in millimetres from the page's top-left corner.
+#
+# ── This is the knob for the continuation logo's SIZE and POSITION. ──
+# Left edge is flush with the 18mm text column so it lines up with the content
+# below. logo_iso.png is 320x173 (aspect 1.850), so keep (x1-x0) ÷ (y1-y0) ≈ 1.85
+# or the logo is fitted inside the rect and centred, leaving uneven gaps.
+# Currently 35mm wide ≈ 19mm tall, occupying y 6..25mm.
+#
+# The gap BELOW the logo is not set here — it is whatever is left between y1 and
+# the @page margin-top in quotation.html (30mm), i.e. ~5mm. Grow the logo past
+# that margin and it will print over the body text, so raise the margin too.
+QUOTATION_CONT_LOGO_RECT_MM = (18.0, 6.0, 53.0, 25.0)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -99,7 +144,12 @@ def _build_quotation_context(quotation: Quotation) -> dict:
     billing_address = (
         customer.addresses.filter(address_type='BILLING', is_default=True).first()
         or customer.addresses.filter(address_type='BILLING').first()
-    )
+    ) if customer else None
+
+    # ── Customer POC ──────────────────────────────────────────────────────
+    customer_poc = None
+    if customer:
+        customer_poc = customer.pocs.filter(is_primary=True).first() or customer.pocs.first()
 
     # ── Line items ────────────────────────────────────────────────────────
     line_items_qs = quotation.line_items.all()
@@ -152,11 +202,47 @@ def _build_quotation_context(quotation: Quotation) -> dict:
             or enquiry.assigned_to.username
         )
 
+    # ── Proposal Index Config ─────────────────────────────────────────────
+    idx = quotation.proposal_index or {}
+    proposal_index_ctx = {
+        'company_profile': idx.get('Company Profile & Steam Equipments', True),
+        'manufacturing_capability': idx.get('Manufacturing Capability & Quality Assurance', True),
+        'customer_references': idx.get('Customer & Project References', True),
+        'covering_letter': idx.get('Covering Letter', True),
+        'scope_of_supply': idx.get('Scope of Supply & Scope Matrix', True),
+        'technical_compliance': idx.get('Technical Compliance Matrix', True),
+        'product_description': idx.get('Product Description', True),
+        'price_schedule': idx.get('Price Schedule', True),
+        'commercial_terms': idx.get('Commercial Terms & Conditions', True),
+        'exclusions_deliverables': idx.get('Exclusions & List of Deliverables', True),
+        'warranty_support': idx.get('Warranty Spares & After Sales Support', True),
+        'escalation_matrix': idx.get('Escalation Matrix', True),
+    }
+
+    sections_order = [
+        ('Company Profile & Steam Equipments', proposal_index_ctx['company_profile']),
+        ('Manufacturing Capability & Quality Assurance', proposal_index_ctx['manufacturing_capability']),
+        ('Customer & Project References', proposal_index_ctx['customer_references']),
+        ('Covering Letter', proposal_index_ctx['covering_letter']),
+        ('Scope of Supply & Scope Matrix', proposal_index_ctx['scope_of_supply']),
+        ('Technical Compliance Matrix', proposal_index_ctx['technical_compliance']),
+        ('Product Description', proposal_index_ctx['product_description']),
+        ('Price Schedule', proposal_index_ctx['price_schedule']),
+        ('Commercial Terms & Conditions', proposal_index_ctx['commercial_terms']),
+        ('Exclusions & List of Deliverables', proposal_index_ctx['exclusions_deliverables']),
+        ('Warranty Spares & After Sales Support', proposal_index_ctx['warranty_support']),
+        ('Escalation Matrix', proposal_index_ctx['escalation_matrix']),
+    ]
+    checked_sections = [name for name, checked in sections_order if checked]
+
     return {
+        'proposal_index': proposal_index_ctx,
+        'checked_sections': checked_sections,
         # Branding
         'accent_color': accent_color,
         'is_draft': quotation.review_status != 'APPROVED',
         'logo_data_uri': _logo_data_uri(),
+        'cover_page_image_data_uri': _cover_page_image_data_uri(),
 
         # Company / sender
         'company_name': company_name,
@@ -187,6 +273,7 @@ def _build_quotation_context(quotation: Quotation) -> dict:
         # Customer
         'customer': customer,
         'billing_address': billing_address,
+        'customer_poc': customer_poc,
 
         # Line items
         'line_items': line_items_ctx,
@@ -459,7 +546,129 @@ class QuotationPDFView(APIView):
                 html=html,
                 base_url=request.build_absolute_uri('/'),
                 letterhead_pdf_file=letterhead_file,
+                cont_logo_bytes=_iso_logo_bytes(),
+                cont_logo_rect_mm=QUOTATION_CONT_LOGO_RECT_MM,
             )
+
+            # Stitch/merge PDF attachments at the correct sequence index
+            import fitz
+            import os
+
+            doc = fitz.open(stream=pdf_bytes, filetype='pdf')
+            merged_doc = fitz.open()
+
+            # Page 0 (Cover page) and Page 1 (Proposal Index)
+            if len(doc) > 0:
+                merged_doc.insert_pdf(doc, from_page=0, to_page=min(1, len(doc)-1))
+
+            # Helper to get file bytes
+            def get_file_bytes(field_file):
+                try:
+                    field_file.open('rb')
+                    data = field_file.read()
+                    field_file.close()
+                    return data
+                except Exception as e:
+                    print(f"Error reading file {field_file}: {e}")
+                    return None
+
+            profile_att = None
+            capability_att = None
+            references_att = None
+            custom_atts = []
+
+            for att in quotation.attachments.all():
+                filename = os.path.basename(att.file.name)
+                filename_lower = filename.lower()
+                filename_clean = filename_lower.replace('_', ' ').replace('  ', ' ')
+                
+                # Match company profile
+                if "company_profile" in filename_lower or "company profile" in filename_clean:
+                    profile_att = att
+                # Match manufacturing capability
+                elif "manufacturing_capability" in filename_lower or "manufacturing capability" in filename_clean:
+                    capability_att = att
+                # Match customer references
+                elif "customer" in filename_lower and "reference" in filename_lower:
+                    references_att = att
+                # Match custom documents (which contain " - " or "_-_")
+                elif " - " in filename or "_-_" in filename:
+                    custom_atts.append(att)
+
+            proposal_index_ctx = context['proposal_index']
+
+            # 1. Company Profile
+            if proposal_index_ctx.get('company_profile'):
+                profile_file = None
+                if profile_att:
+                    profile_file = profile_att.file
+                elif lh and lh.default_company_profile:
+                    profile_file = lh.default_company_profile
+                
+                if profile_file:
+                    try:
+                        att_bytes = get_file_bytes(profile_file)
+                        if att_bytes:
+                            att_doc = fitz.open(stream=att_bytes, filetype='pdf')
+                            merged_doc.insert_pdf(att_doc)
+                    except Exception as exc:
+                        print("Error merging company profile attachment:", exc)
+
+            # 2. Manufacturing Capability
+            if proposal_index_ctx.get('manufacturing_capability'):
+                capability_file = None
+                if capability_att:
+                    capability_file = capability_att.file
+                elif lh and lh.default_manufacturing_capability:
+                    capability_file = lh.default_manufacturing_capability
+                
+                if capability_file:
+                    try:
+                        att_bytes = get_file_bytes(capability_file)
+                        if att_bytes:
+                            att_doc = fitz.open(stream=att_bytes, filetype='pdf')
+                            merged_doc.insert_pdf(att_doc)
+                    except Exception as exc:
+                        print("Error merging manufacturing capability attachment:", exc)
+
+            # 3. Customer & Project References
+            if proposal_index_ctx.get('customer_references'):
+                references_file = None
+                if references_att:
+                    references_file = references_att.file
+                elif lh and lh.default_customer_references:
+                    references_file = lh.default_customer_references
+                
+                if references_file:
+                    try:
+                        att_bytes = get_file_bytes(references_file)
+                        if att_bytes:
+                            att_doc = fitz.open(stream=att_bytes, filetype='pdf')
+                            merged_doc.insert_pdf(att_doc)
+                    except Exception as exc:
+                        print("Error merging references attachment:", exc)
+
+            # 3.5 Custom Quotation Documents
+            for c_att in custom_atts:
+                try:
+                    att_bytes = get_file_bytes(c_att.file)
+                    if att_bytes:
+                        att_doc = fitz.open(stream=att_bytes, filetype='pdf')
+                        merged_doc.insert_pdf(att_doc)
+                except Exception as exc:
+                    print("Error merging custom attachment:", exc)
+
+            # 4. Insert the rest of the HTML pages (page 2 onwards)
+            if len(doc) > 2:
+                merged_doc.insert_pdf(doc, from_page=2, to_page=len(doc)-1)
+
+            import io
+            buf = io.BytesIO()
+            merged_doc.save(buf)
+            pdf_bytes = buf.getvalue()
+            merged_doc.close()
+            doc.close()
+
         except ImportError as exc:
             return Response({'error': str(exc)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         except Exception as exc:
@@ -1022,6 +1231,19 @@ class LetterheadView(APIView):
             'letterhead_pdf_url': (
                 request.build_absolute_uri(lh.letterhead_pdf.url)
                 if lh.letterhead_pdf else None
+            ),
+            # Default Quotation Documents
+            'default_company_profile_url': (
+                request.build_absolute_uri(lh.default_company_profile.url)
+                if lh.default_company_profile else None
+            ),
+            'default_manufacturing_capability_url': (
+                request.build_absolute_uri(lh.default_manufacturing_capability.url)
+                if lh.default_manufacturing_capability else None
+            ),
+            'default_customer_references_url': (
+                request.build_absolute_uri(lh.default_customer_references.url)
+                if lh.default_customer_references else None
             ),
             'layout_guide': _LAYOUT_GUIDE,
         })

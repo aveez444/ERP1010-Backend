@@ -80,6 +80,26 @@ class TenantLetterhead(models.Model):
         help_text="Hex colour for table headers, e.g. #122C41",
     )
 
+    # ── Default Quotation Documents ──
+    default_company_profile = models.FileField(
+        upload_to='tenant_docs/company_profiles/',
+        null=True,
+        blank=True,
+        help_text="Default Company Profile PDF document for quotations."
+    )
+    default_manufacturing_capability = models.FileField(
+        upload_to='tenant_docs/capabilities/',
+        null=True,
+        blank=True,
+        help_text="Default Manufacturing Capability & QA PDF document for quotations."
+    )
+    default_customer_references = models.FileField(
+        upload_to='tenant_docs/references/',
+        null=True,
+        blank=True,
+        help_text="Default Customer & Project References PDF document for quotations."
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

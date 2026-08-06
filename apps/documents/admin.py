@@ -45,6 +45,14 @@ class TenantLetterheadAdmin(admin.ModelAdmin):
         ('Branding', {
             'fields': ('accent_color',),
         }),
+        ('Default Quotation Documents', {
+            'description': 'Default PDF documents to be attached to new quotations.',
+            'fields': (
+                'default_company_profile',
+                'default_manufacturing_capability',
+                'default_customer_references',
+            ),
+        }),
         ('Timestamps', {
             'classes': ('collapse',),
             'fields': ('created_at', 'updated_at'),
