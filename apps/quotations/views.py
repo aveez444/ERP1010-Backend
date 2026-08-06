@@ -155,6 +155,8 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
         quotation.save(update_fields=["client_status", "manager_remark"])
         return Response({"message": "Quotation rejected by client"})        
 
+# apps/quotations/views.py - update perform_update method
+
     def perform_update(self, serializer):
         """
         Controls who can update quotations.
@@ -172,7 +174,6 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
         
         # Check if employee is trying to update someone else's quotation
         if tenant_user and tenant_user.role == "employee":
-            # Employees can only update quotations assigned to them
             if quotation.enquiry.assigned_to != current_user:
                 raise PermissionDenied(
                     "You can only update quotations assigned to you."
@@ -186,8 +187,8 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
             update_fields = set(self.request.data.keys())
             
             # Fields that should NOT reset approval (metadata only)
-            # These are safe updates: PO number, manager remark, and follow-ups
-            non_reset_fields = {'po_number', 'manager_remark', 'follow_ups'}
+            # These are safe updates: PO number, PO date, manager remark, and follow-ups
+            non_reset_fields = {'po_number', 'po_date', 'manager_remark', 'follow_ups'}
             
             # Check if there are any fields being updated that are NOT in non_reset_fields
             significant_updates = update_fields - non_reset_fields
@@ -197,13 +198,12 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
                 serializer.save(
                     review_status="UNDER_REVIEW",
                     visibility="INTERNAL",
-                    client_status="DRAFT"  # Reset client status
+                    client_status="DRAFT"
                 )
-                # Update enquiry status back to NEGOTIATION
                 quotation.enquiry.status = "NEGOTIATION"
                 quotation.enquiry.save(update_fields=["status"])
             else:
-                # Only PO number, remark, or follow-ups updated - keep approval status
+                # Only PO number, PO date, remark, or follow-ups updated - keep approval status
                 serializer.save()
         else:
             # Quotation is not approved, normal update

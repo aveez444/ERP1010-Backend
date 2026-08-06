@@ -75,6 +75,10 @@ class OALineItem(models.Model):
         OrderAcknowledgement, on_delete=models.CASCADE, related_name='line_items'
     )
 
+    product = models.ForeignKey(
+        "products.Product", on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="oa_line_items"
+    )
     job_code = models.CharField(max_length=100, blank=True)
     customer_part_no = models.CharField(max_length=100, blank=True)
     part_no = models.CharField(max_length=100, blank=True)

@@ -119,6 +119,7 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
                 "customer_part_no": li.customer_part_no or "",
                 "part_no":          li.part_no          or "",
                 "description":      li.product_name_snapshot or li.description_snapshot or "",
+                "product_id":       li.product_id,   # default only — OA-stage additions can override or leave blank
                 "hsn_code":         li.hsn_snapshot      or "",
                 "quantity":         li.quantity,
                 "unit":             li.unit_snapshot      or "NOS",
