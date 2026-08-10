@@ -157,6 +157,7 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
 
 # apps/quotations/views.py - update perform_update method
 
+
     def perform_update(self, serializer):
         """
         Controls who can update quotations.
