@@ -482,7 +482,7 @@
       margin-top: 0;
     }
 
-    /* ========== ESCALATION METRICS ========== */
+    /* ========== ESCALATION MATRIX ========== */
     .escalation-section {
       margin-top: 22px;
       page-break-inside: avoid;
@@ -1070,21 +1070,30 @@
     </div>
 
     <div class="recipient-block">
-      To,<br>
-      {% if customer_poc %}<strong>{{ customer_poc.name }}</strong><br>{% endif %}
-      <strong>{{ customer.company_name }}</strong><br>
-      {% if billing_address %}
-        {{ billing_address.address_line|linebreaksbr }}<br>
-        {{ billing_address.city }}{% if billing_address.state %}, {{ billing_address.state }}{% endif %}{% if billing_address.country %} — {{ billing_address.country }}{% endif %}
+      {% if quotation.covering_letter_to %}
+        {{ quotation.covering_letter_to|linebreaksbr }}
       {% else %}
-        {{ customer.city }}{% if customer.state %}, {{ customer.state }}{% endif %}{% if customer.country %} — {{ customer.country }}{% endif %}
+        To,<br>
+        {% if customer_poc %}<strong>{{ customer_poc.name }}</strong><br>{% endif %}
+        <strong>{{ customer.company_name }}</strong><br>
+        {% if billing_address %}
+          {{ billing_address.address_line|linebreaksbr }}<br>
+          {{ billing_address.city }}{% if billing_address.state %}, {{ billing_address.state }}{% endif %}{% if billing_address.country %} — {{ billing_address.country }}{% endif %}
+        {% else %}
+          {{ customer.city }}{% if customer.state %}, {{ customer.state }}{% endif %}{% if customer.country %} — {{ customer.country }}{% endif %}
+        {% endif %}
       {% endif %}
     </div>
 
     <div class="subject-block">
-      Subject: Introduction of Steam Equipments Limited and Submission of Company Credentials
+      Subject: {% if quotation.covering_letter_subject %}{{ quotation.covering_letter_subject }}{% else %}Introduction of Steam Equipments Limited and Submission of Company Credentials{% endif %}
     </div>
 
+    {% if quotation.covering_letter_body %}
+    <div style="font-size: 11pt; color: #1e1e1e; line-height: 1.6; margin-top: 15px;">
+      {{ quotation.covering_letter_body|linebreaksbr }}
+    </div>
+    {% else %}
     <div class="salutation">Dear Sir/Madam,</div>
 
     <p>Greetings from Steam Equipments Limited.</p>
@@ -1134,6 +1143,7 @@
         Website: www.steamequipments.com
       </div>
     </div>
+    {% endif %}
   </div>
   {% endif %}
 
@@ -1563,7 +1573,30 @@
       {% endif %}
 
       {% if terms.payment_terms %}
-      <div class="term-item"><div class="term-key">Terms of Payment</div><div class="term-value">{{ terms.payment_terms }}</div></div>
+      <div class="term-item">
+        <div class="term-key">Terms of Payment</div>
+        <div class="term-value">
+          {{ terms.payment_terms }}
+          {% if "Letter of Credit" in terms.payment_terms or "letter of credit" in terms.payment_terms or "Letter Of Credit" in terms.payment_terms %}
+          <div style="margin-top: 10px; padding: 15px; border: 1.5px solid {{ accent_color }}; background-color: #edf4fa; border-radius: 6px; font-size: 9.5pt; line-height: 1.6; color: #1e1e1e; width: 100%; box-sizing: border-box;">
+            <strong style="color: {{ accent_color }}; display: block; margin-bottom: 8px; font-size: 10pt; text-transform: uppercase;">Letter of Credit Clauses (Will be Appended to Payment Terms):</strong>
+            <div style="margin-bottom: 4px;">• All Bank Charges to Mutual Accounts.</div>
+            <div style="margin-bottom: 4px;">• Transporter - Shall be Steam Equipment Ltd's Bank Approved Transporter.</div>
+            <div style="margin-bottom: 4px;">• Delivery - Shall Strictly be Door Delivery against Consignee copy ONLY.</div>
+            <div style="margin-bottom: 4px;">• Original LR (Consignee Copy) shall be routed ONLY thru Bank with Original dispatch documents.</div>
+            <div style="margin-bottom: 4px;">• L.C to be opened against receipt of Inspection call, 4 weeks prior to Inspection date (with minimum 6 weeks validity).</div>
+            <div style="margin-bottom: 4px;">• We Shall furnish following documents through bank:</div>
+            <ul style="margin: 4px 0 0 20px; padding: 0; list-style-type: square;">
+              <li style="margin-bottom: 3px;">Original LR Copy (Consignee Copy)</li>
+              <li style="margin-bottom: 3px;">Invoice</li>
+              <li style="margin-bottom: 3px;">Packing List</li>
+              <li style="margin-bottom: 3px;">Warranty Certificate</li>
+              <li style="margin-bottom: 3px;">Test Certificate / test reports / Calibration certificate</li>
+            </ul>
+          </div>
+          {% endif %}
+        </div>
+      </div>
       {% endif %}
 
       {% if terms.gst_terms %}
@@ -1641,12 +1674,12 @@
   {% endif %}
   {% endif %}
 
-  {# ===== ESCALATION METRICS (after Commercial Terms & Conditions box) ===== #}
+  {# ===== ESCALATION MATRIX (after Commercial Terms & Conditions box) ===== #}
   {% if proposal_index.escalation_matrix %}
   {% if terms.escalation_metrics %}
   <div class="page-break-before"></div>
   <div class="escalation-section">
-    <div class="section-title">ESCALATION METRICS</div>
+    <div class="section-title">ESCALATION MATRIX</div>
     <table class="escalation-table">
       <thead>
         <tr>

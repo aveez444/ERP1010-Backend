@@ -103,6 +103,9 @@ class Quotation(TenantModelMixin):
     recommended_spares = models.JSONField(default=list, blank=True)
     after_sales_support = models.JSONField(default=default_after_sales_support, blank=True)
     proposal_index = models.JSONField(default=default_proposal_index, blank=True)
+    covering_letter_to = models.TextField(blank=True, default='')
+    covering_letter_subject = models.TextField(blank=True, default='')
+    covering_letter_body = models.TextField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
     def save(self, *args, **kwargs):
