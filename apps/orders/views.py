@@ -119,7 +119,7 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
                 "customer_part_no": li.customer_part_no or "",
                 "part_no":          li.part_no          or "",
                 "description":      li.product_name_snapshot or li.description_snapshot or "",
-                "product_id":       li.product_id,   # default only — OA-stage additions can override or leave blank
+                "product_id":       li.product_id,
                 "hsn_code":         li.hsn_snapshot      or "",
                 "quantity":         li.quantity,
                 "unit":             li.unit_snapshot      or "NOS",
@@ -156,8 +156,14 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
         # ── Transport details ─────────────────────────────────────────────────
         order_num = f"OD{quotation.quotation_number.replace('QT', '')}"
         
-        # Get PO date from quotation
+        # 🔥 CRITICAL: Get PO date from quotation
         po_date_str = str(quotation.po_date) if quotation.po_date else ""
+        po_number = quotation.po_number or "NA"
+        
+        # 🔥 CRITICAL: Log the values to debug
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.info(f"Creating OA for quotation {quotation.quotation_number}: po_date={po_date_str}, po_number={po_number}")
 
         transport_details = {
             "order_number":          order_num,
@@ -165,8 +171,8 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
             "order_type":            "std.mfg.comp",
             "order_date":            po_date_str,  # PO date becomes order date
             "quote_date":            str(quotation.created_at.date()) if quotation.created_at else "",
-            "customer_po_number":    quotation.po_number or "NA",
-            "po_date":               po_date_str,  # ← ADD THIS - Store PO date explicitly
+            "customer_po_number":    po_number,
+            "po_date":               po_date_str,  # 🔥 Store PO date explicitly
             "expected_delivery_date": "",
             "division":              "LQP",
             "project_type":          "",
