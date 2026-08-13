@@ -140,6 +140,8 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
 
     customer_detail = CustomerReadSerializer(source='enquiry.customer', read_only=True)
 
+    po_attachment_url = serializers.SerializerMethodField(read_only=True)
+
     class Meta:
         model = Quotation
         fields = "__all__"
@@ -154,6 +156,15 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
             "grand_total",
             "quotation_number",
         )
+
+    def get_po_attachment_url(self, obj):
+        """Get the URL for the PO attachment file"""
+        if obj.po_attachment:
+            request = self.context.get('request')
+            if request:
+                return request.build_absolute_uri(obj.po_attachment.url)
+            return obj.po_attachment.url
+        return None
 
     def get_assigned_to_name(self, obj):
         user = obj.enquiry.assigned_to if obj.enquiry else None

@@ -23,6 +23,13 @@ class OrderAcknowledgement(TenantModelMixin):
         Quotation, on_delete=models.CASCADE, related_name='oa'
     )
 
+    po_attachment = models.FileField(
+        upload_to="oa_po_files/",
+        null=True,
+        blank=True,
+        help_text="PO file attached from quotation"
+    )
+    
     # ── Intentional snapshots — confirmed address at order time ──
     billing_snapshot = models.JSONField(null=True, blank=True)
     shipping_snapshot = models.JSONField(null=True, blank=True)

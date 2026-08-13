@@ -125,6 +125,21 @@ class OrderAcknowledgementSerializer(
     assigned_to_id = serializers.IntegerField(
         source='quotation.enquiry.assigned_to.id', read_only=True
     )
+    po_attachment_url = serializers.SerializerMethodField(read_only=True)
+
+    def get_po_attachment_url(self, obj):
+        po_att = None
+        if obj.quotation and obj.quotation.po_attachment:
+            po_att = obj.quotation.po_attachment
+        elif obj.po_attachment:
+            po_att = obj.po_attachment
+
+        if po_att:
+            request = self.context.get('request')
+            if request:
+                return request.build_absolute_uri(po_att.url)
+            return po_att.url
+        return None
 
     class Meta:
         model = OrderAcknowledgement
@@ -169,10 +184,10 @@ class OrderAcknowledgementSerializer(
 # apps/orders/serializers.py - OrderAcknowledgementSerializer
 
     def to_representation(self, instance):
-        """Override to always show latest PO date and number from quotation"""
+        """Override to always show latest PO date, number, and attachment from quotation"""
         data = super().to_representation(instance)
 
-        # Always show latest PO number and date from quotation
+        # Always show latest PO number, date, and attachment from quotation
         if instance.quotation and data.get('transport_details'):
             # Update PO number
             data['transport_details']['customer_po_number'] = instance.quotation.po_number or "NA"
@@ -188,6 +203,22 @@ class OrderAcknowledgementSerializer(
                 # If no PO date, make sure it's an empty string, not None
                 if 'po_date' not in data['transport_details'] or data['transport_details'].get('po_date') is None:
                     data['transport_details']['po_date'] = ""
+
+        # Always dynamically sync PO attachment from quotation
+        po_att = None
+        if instance.quotation and instance.quotation.po_attachment:
+            po_att = instance.quotation.po_attachment
+        elif instance.po_attachment:
+            po_att = instance.po_attachment
+
+        request = self.context.get('request')
+        if po_att:
+            po_url = request.build_absolute_uri(po_att.url) if request else po_att.url
+            data['po_attachment'] = po_url
+            data['po_attachment_url'] = po_url
+        else:
+            data['po_attachment'] = None
+            data['po_attachment_url'] = None
 
         # If commercial_terms is None, serialize the quotation's terms as fallback
         if not data.get('commercial_terms') and instance.quotation and hasattr(instance.quotation, 'terms') and instance.quotation.terms:
