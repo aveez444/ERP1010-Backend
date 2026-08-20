@@ -213,9 +213,18 @@ class OrderAcknowledgementSerializer(
 
         request = self.context.get('request')
         if po_att:
-            po_url = request.build_absolute_uri(po_att.url) if request else po_att.url
-            data['po_attachment'] = po_url
-            data['po_attachment_url'] = po_url
+            if request:
+                data['po_attachment_url'] = request.build_absolute_uri(po_att.url)
+            else:
+                data['po_attachment_url'] = po_att.url
+
+        # Dynamic enquiry POC info
+        if instance.quotation and instance.quotation.enquiry:
+            enq = instance.quotation.enquiry
+            data['poc_name'] = enq.poc_name or (enq.poc.name if enq.poc else '')
+            data['poc_email'] = enq.poc_email or (enq.poc.email if enq.poc else '')
+            data['poc_phone'] = enq.poc_phone or (enq.poc.phone if enq.poc else '')
+            data['poc_designation'] = enq.poc_designation or (enq.poc.designation if enq.poc else '')
         else:
             data['po_attachment'] = None
             data['po_attachment_url'] = None
