@@ -289,6 +289,15 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
             else:
                 # Only PO number, PO date, remark, or follow-ups updated - keep approval status
                 serializer.save()
+        elif quotation.review_status == "REJECTED":
+            # Any update to a rejected quotation resets it to UNDER_REVIEW so it can be re-reviewed
+            serializer.save(
+                review_status="UNDER_REVIEW",
+                visibility="INTERNAL",
+                client_status="DRAFT"
+            )
+            quotation.enquiry.status = "NEGOTIATION"
+            quotation.enquiry.save(update_fields=["status"])
         else:
             # Quotation is not approved, normal update
             serializer.save()
