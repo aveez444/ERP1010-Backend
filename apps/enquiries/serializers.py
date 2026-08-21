@@ -2,7 +2,7 @@
 
 from rest_framework import serializers
 from django.utils import timezone
-from apps.customers.serializers import CustomerReadSerializer
+from apps.customers.serializers import CustomerReadSerializer, CustomerPOCSerializer
 from .models import Enquiry, EnquiryAttachment, EnquiryDelayReason
 from core.mixins import CustomerLockValidationMixin
 
@@ -46,13 +46,15 @@ class EnquiryRevisionSerializer(serializers.ModelSerializer):
     created_by_name = serializers.SerializerMethodField()
     assigned_to_name = serializers.SerializerMethodField()
     customer_detail = CustomerReadSerializer(source='customer', read_only=True)
+    poc_detail = CustomerPOCSerializer(source='poc', read_only=True)
     
     class Meta:
         model = Enquiry
         fields = [
             'id', 'enquiry_number', 'revision_number', 'revision_reason',
             'changed_fields', 'status', 'due_date', 'subject', 'product_name',
-            'prospective_value', 'assigned_to_name', 'created_by_name', 'created_at'
+            'prospective_value', 'assigned_to_name', 'created_by_name', 'created_at',
+            'poc', 'poc_detail', 'poc_name', 'poc_email', 'poc_phone', 'poc_designation'
         ]
     
     def get_created_by_name(self, obj):
@@ -72,6 +74,7 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
     """
 
     customer_detail = CustomerReadSerializer(source='customer', read_only=True)
+    poc_detail = CustomerPOCSerializer(source='poc', read_only=True)
     attachments = EnquiryAttachmentSerializer(many=True, read_only=True)
     delay_reasons = EnquiryDelayReasonSerializer(many=True, read_only=True)
     revisions = serializers.SerializerMethodField(read_only=True)
@@ -162,6 +165,18 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
         validated_data.pop('delay_reason', None)
         validated_data.pop('is_revision', None)
         
+        # Auto-fill POC snapshot fields from POC object if provided
+        poc = validated_data.get('poc')
+        if poc:
+            if not validated_data.get('poc_name'):
+                validated_data['poc_name'] = poc.name
+            if not validated_data.get('poc_email'):
+                validated_data['poc_email'] = poc.email
+            if not validated_data.get('poc_phone'):
+                validated_data['poc_phone'] = poc.phone
+            if not validated_data.get('poc_designation'):
+                validated_data['poc_designation'] = poc.designation
+
         validated_data['created_by'] = request.user
         validated_data['assigned_to'] = request.user
         validated_data['last_activity_at'] = timezone.now()
@@ -196,6 +211,18 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
                 )
                 return new_revision
         
+        # Auto-fill POC snapshot fields from POC object if provided
+        poc = validated_data.get('poc')
+        if poc:
+            if 'poc_name' not in validated_data:
+                validated_data['poc_name'] = poc.name
+            if 'poc_email' not in validated_data:
+                validated_data['poc_email'] = poc.email
+            if 'poc_phone' not in validated_data:
+                validated_data['poc_phone'] = poc.phone
+            if 'poc_designation' not in validated_data:
+                validated_data['poc_designation'] = poc.designation
+
         # Regular update (not a revision)
         for field, value in validated_data.items():
             setattr(instance, field, value)

@@ -148,7 +148,21 @@ def _build_quotation_context(quotation: Quotation) -> dict:
 
     # ── Customer POC ──────────────────────────────────────────────────────
     customer_poc = None
-    if customer:
+    if quotation.enquiry and (quotation.enquiry.poc_name or quotation.enquiry.poc):
+        enq = quotation.enquiry
+        class SimplePOC:
+            def __init__(self, name, email, phone, designation):
+                self.name = name
+                self.email = email
+                self.phone = phone
+                self.designation = designation
+        customer_poc = SimplePOC(
+            name=enq.poc_name or (enq.poc.name if enq.poc else ''),
+            email=enq.poc_email or (enq.poc.email if enq.poc else ''),
+            phone=enq.poc_phone or (enq.poc.phone if enq.poc else ''),
+            designation=enq.poc_designation or (enq.poc.designation if enq.poc else '')
+        )
+    elif customer:
         customer_poc = customer.pocs.filter(is_primary=True).first() or customer.pocs.first()
 
     # ── Line items ────────────────────────────────────────────────────────

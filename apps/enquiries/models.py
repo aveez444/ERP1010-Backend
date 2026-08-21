@@ -4,7 +4,7 @@ import uuid
 from django.db import models
 from django.contrib.auth.models import User
 from core.mixins import TenantModelMixin
-from apps.customers.models import Customer
+from apps.customers.models import Customer, CustomerPOC
 
 
 class Enquiry(TenantModelMixin):
@@ -47,6 +47,16 @@ class Enquiry(TenantModelMixin):
 
     # ── LIVE FK – no snapshot needed. Customer data is always current. ──
     customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name="enquiries")
+
+    # ── Selected Point of Contact (POC) for this specific enquiry ──
+    poc = models.ForeignKey(
+        CustomerPOC, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="enquiries"
+    )
+    poc_name = models.CharField(max_length=255, blank=True)
+    poc_email = models.EmailField(blank=True)
+    poc_phone = models.CharField(max_length=20, blank=True)
+    poc_designation = models.CharField(max_length=255, blank=True)
 
     subject = models.CharField(max_length=255, blank=True)
     product_name = models.CharField(max_length=255, blank=True)

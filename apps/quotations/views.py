@@ -238,8 +238,87 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
         quotation.save(update_fields=["client_status", "manager_remark"])
         return Response({"message": "Quotation rejected by client"})        
 
-# apps/quotations/views.py - update perform_update method
+    @action(detail=True, methods=["post"], parser_classes=[MultiPartParser, FormParser])
+    def upload_po(self, request, pk=None):
+        """
+        Upload a PO file attachment for a quotation
+        """
+        quotation = self.get_object()
+        
+        if 'po_file' not in request.FILES:
+            return Response({"error": "No PO file provided"}, status=400)
+        
+        po_file = request.FILES['po_file']
+        
+        # Validate file type (optional)
+        allowed_types = ['application/pdf', 'image/jpeg', 'image/png', 'application/msword', 
+                        'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+        if po_file.content_type not in allowed_types:
+            return Response({
+                "error": "Invalid file type. Allowed: PDF, JPEG, PNG, DOC, DOCX"
+            }, status=400)
+        
+        # Validate file size (optional) - 10MB max
+        if po_file.size > 10 * 1024 * 1024:
+            return Response({"error": "File size exceeds 10MB limit"}, status=400)
+        
+        # Delete old PO attachment if it exists
+        if quotation.po_attachment:
+            try:
+                quotation.po_attachment.delete(save=False)
+            except Exception:
+                pass
+        
+        # Save new PO file
+        quotation.po_attachment = po_file
+        quotation.save(update_fields=['po_attachment'])
 
+        # Sync PO attachment to OA if an OrderAcknowledgement exists
+        if hasattr(quotation, 'oa') and quotation.oa:
+            try:
+                quotation.oa.po_attachment = quotation.po_attachment
+                quotation.oa.save(update_fields=['po_attachment'])
+            except Exception:
+                pass
+        
+        return Response({
+            "message": "PO file uploaded successfully",
+            "po_attachment_url": self.get_serializer(quotation).get_po_attachment_url(quotation)
+        })
+    
+    @action(detail=True, methods=["delete"], url_path="po-attachment")
+    def delete_po_attachment(self, request, pk=None):
+        """
+        Delete the PO attachment for a quotation
+        """
+        quotation = self.get_object()
+        
+        if not quotation.po_attachment:
+            return Response({"error": "No PO attachment found"}, status=404)
+        
+        try:
+            quotation.po_attachment.delete(save=False)
+            quotation.po_attachment = None
+            quotation.save(update_fields=['po_attachment'])
+
+            # Sync deletion to OA if an OrderAcknowledgement exists
+            if hasattr(quotation, 'oa') and quotation.oa:
+                try:
+                    if quotation.oa.po_attachment:
+                        try:
+                            quotation.oa.po_attachment.delete(save=False)
+                        except Exception:
+                            pass
+                    quotation.oa.po_attachment = None
+                    quotation.oa.save(update_fields=['po_attachment'])
+                except Exception:
+                    pass
+
+            return Response({"message": "PO attachment deleted successfully"}, status=204)
+        except Exception as e:
+            return Response({"error": str(e)}, status=400)
+
+# apps/quotations/views.py - update perform_update method
 
     def perform_update(self, serializer):
         """

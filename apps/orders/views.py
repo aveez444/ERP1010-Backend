@@ -197,6 +197,7 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
             currency=quotation.currency or "INR",
             exchange_rate=quotation.exchange_rate or 1,
             total_value=grand_total,
+            po_attachment=quotation.po_attachment if quotation.po_attachment else None,
         )
 
         for item in line_items_to_create:

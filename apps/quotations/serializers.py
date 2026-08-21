@@ -134,11 +134,18 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
     enquiry_created_by = serializers.CharField(source='enquiry.created_by.username', read_only=True, default='')
     enquiry_created_at = serializers.DateTimeField(source='enquiry.created_at', read_only=True)
 
+    enquiry_poc_name = serializers.CharField(source='enquiry.poc_name', read_only=True, default='')
+    enquiry_poc_email = serializers.CharField(source='enquiry.poc_email', read_only=True, default='')
+    enquiry_poc_phone = serializers.CharField(source='enquiry.poc_phone', read_only=True, default='')
+    enquiry_poc_designation = serializers.CharField(source='enquiry.poc_designation', read_only=True, default='')
+
     assigned_to_id = serializers.IntegerField(source='enquiry.assigned_to.id', read_only=True)
     assigned_to_name = serializers.SerializerMethodField()
     regional_manager_name = serializers.SerializerMethodField()
 
     customer_detail = CustomerReadSerializer(source='enquiry.customer', read_only=True)
+
+    po_attachment_url = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = Quotation
@@ -154,6 +161,15 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
             "grand_total",
             "quotation_number",
         )
+
+    def get_po_attachment_url(self, obj):
+        """Get the URL for the PO attachment file"""
+        if obj.po_attachment:
+            request = self.context.get('request')
+            if request:
+                return request.build_absolute_uri(obj.po_attachment.url)
+            return obj.po_attachment.url
+        return None
 
     def get_assigned_to_name(self, obj):
         user = obj.enquiry.assigned_to if obj.enquiry else None
@@ -319,3 +335,13 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
                 QuotationFollowUp.objects.create(quotation=instance, **fu)
 
         return instance
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.enquiry:
+            enq = instance.enquiry
+            data['enquiry_poc_name'] = enq.poc_name or (enq.poc.name if enq.poc else '')
+            data['enquiry_poc_email'] = enq.poc_email or (enq.poc.email if enq.poc else '')
+            data['enquiry_poc_phone'] = enq.poc_phone or (enq.poc.phone if enq.poc else '')
+            data['enquiry_poc_designation'] = enq.poc_designation or (enq.poc.designation if enq.poc else '')
+        return data

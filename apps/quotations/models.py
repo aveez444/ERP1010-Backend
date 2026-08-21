@@ -77,6 +77,14 @@ class Quotation(TenantModelMixin):
 
     po_number = models.CharField(max_length=100, blank=True)
     po_date = models.DateField(null=True, blank=True)
+
+    po_attachment = models.FileField(
+        upload_to="quotation_po_files/",
+        null=True,
+        blank=True,
+        help_text="Purchase Order file attachment"
+    )
+
     valid_till_date = models.DateField(null=True, blank=True)
     expires_at = models.DateField(null=True, blank=True)
 
