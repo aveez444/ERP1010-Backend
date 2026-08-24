@@ -1,8 +1,10 @@
 import pandas as pd
+
 from django.core.management.base import BaseCommand
 from django.contrib.auth.models import User
 
 from apps.tenants.models import Tenant
+from apps.accounts.models import TenantUser
 from apps.customers.models import Customer, CustomerAddress, CustomerPOC
 
 
@@ -18,7 +20,7 @@ def clean_int(value):
         return None
     try:
         return int(float(value))
-    except:
+    except (TypeError, ValueError):
         return None
 
 
@@ -27,7 +29,7 @@ def clean_decimal(value):
         return None
     try:
         return float(value)
-    except:
+    except (TypeError, ValueError):
         return None
 
 
@@ -49,26 +51,66 @@ def map_tier(value):
 # ---------- COMMAND ----------
 class Command(BaseCommand):
 
-    help = "Import customers from Excel"
+    help = "Import customers from Excel for a specific tenant"
 
     def add_arguments(self, parser):
-        parser.add_argument("file_path", type=str)
+        parser.add_argument(
+            "file_path",
+            type=str,
+            help="Path to the Excel file"
+        )
+
+        parser.add_argument(
+            "--tenant",
+            type=str,
+            required=True,
+            help="Tenant subdomain/company code to import data for"
+        )
 
     def handle(self, *args, **kwargs):
 
         file_path = kwargs["file_path"]
+        tenant_code = kwargs["tenant"]
 
-        df = pd.read_excel(file_path, header=1)
-        df.columns = df.columns.str.strip()
-
-        print("Columns detected:", df.columns.tolist())
-
-        tenant = Tenant.objects.first()
-        user = User.objects.first()
-
-        if not tenant:
-            self.stdout.write(self.style.ERROR("No tenant found"))
+        # ---------- GET TENANT ----------
+        try:
+            tenant = Tenant.objects.get(
+                subdomain=tenant_code,
+                is_active=True
+            )
+        except Tenant.DoesNotExist:
+            self.stdout.write(
+                self.style.ERROR(
+                    f"Tenant '{tenant_code}' not found or inactive"
+                )
+            )
             return
+
+        # ---------- GET A USER FROM THIS TENANT ----------
+        tenant_user = (
+            TenantUser.objects
+            .filter(tenant=tenant, is_active=True)
+            .select_related("user")
+            .first()
+        )
+
+        user = tenant_user.user if tenant_user else None
+
+        # ---------- READ EXCEL ----------
+        try:
+            df = pd.read_excel(file_path, header=1)
+            df.columns = df.columns.str.strip()
+        except Exception as e:
+            self.stdout.write(
+                self.style.ERROR(f"Unable to read Excel file: {e}")
+            )
+            return
+
+        self.stdout.write(
+            f"Importing customers for tenant: {tenant.company_name} "
+            f"({tenant.subdomain})"
+        )
+        self.stdout.write(f"Columns detected: {df.columns.tolist()}")
 
         created = 0
         skipped = 0
@@ -81,7 +123,7 @@ class Command(BaseCommand):
                 skipped += 1
                 continue
 
-            # Prevent duplicates
+            # ---------- PREVENT DUPLICATES WITHIN THIS TENANT ----------
             if Customer.objects.filter(
                 tenant=tenant,
                 company_name=company_name
@@ -105,7 +147,6 @@ class Command(BaseCommand):
                     gst_number=clean_str(row.get("TaxID"))[:20],
                     credit_period_days=clean_int(row.get("CrPeriod")),
                     tds_percentage=clean_decimal(row.get("TDS_PER")),
-                    
                 )
 
                 # ---------- BILLING ADDRESS ----------
@@ -126,7 +167,10 @@ class Command(BaseCommand):
                     CustomerAddress.objects.create(
                         customer=customer,
                         address_type="SHIPPING",
-                        entity_name=clean_str(row.get("ShipToName")) or company_name,
+                        entity_name=(
+                            clean_str(row.get("ShipToName"))
+                            or company_name
+                        ),
                         address_line=clean_str(row.get("ShipToAddress")),
                         country=clean_str(row.get("ShipToCountry")),
                         state=clean_str(row.get("ShipToState")),
@@ -139,7 +183,10 @@ class Command(BaseCommand):
                         customer=customer,
                         name=clean_str(row.get("ContactPerson")),
                         email=clean_str(row.get("Email")),
-                        phone=clean_str(row.get("MobileNo")) or clean_str(row.get("TeleNo")),
+                        phone=(
+                            clean_str(row.get("MobileNo"))
+                            or clean_str(row.get("TeleNo"))
+                        ),
                         is_primary=True,
                     )
 
@@ -147,13 +194,20 @@ class Command(BaseCommand):
 
             except Exception as e:
                 skipped += 1
-                self.stdout.write(f"Skipped row {index}: {e}")
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"Skipped row {index}: {e}"
+                    )
+                )
 
             if created % 500 == 0 and created != 0:
-                self.stdout.write(f"{created} customers imported...")
+                self.stdout.write(
+                    f"{created} customers imported..."
+                )
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"Import complete. Created: {created}, Skipped: {skipped}"
+                f"\nImport complete for {tenant.company_name}!\n"
+                f"Created: {created}, Skipped: {skipped}"
             )
         )

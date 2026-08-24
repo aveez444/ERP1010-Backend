@@ -1,9 +1,15 @@
 import pandas as pd
+
 from django.core.management.base import BaseCommand
-from django.contrib.auth.models import User
 
 from apps.tenants.models import Tenant
-from apps.products.models import Product, ProductCategory, UnitOfMeasure, ProductType
+from apps.accounts.models import TenantUser
+from apps.products.models import (
+    Product,
+    ProductCategory,
+    UnitOfMeasure,
+    ProductType,
+)
 
 
 # ─────────────────────────────────────────────────────────
@@ -46,12 +52,32 @@ def clean_item_type(value):
     return val
 
 
+# ─────────────────────────────────────────────────────────
+# MANAGEMENT COMMAND
+# ─────────────────────────────────────────────────────────
+
 class Command(BaseCommand):
 
-    help = "Import products from Part_Master_Final.xlsx (new CAT.TYPE part-no format)"
+    help = (
+        "Import products from Excel for a specific tenant "
+        "(new CAT.TYPE part-no format)"
+    )
 
     def add_arguments(self, parser):
-        parser.add_argument("file_path", type=str)
+
+        parser.add_argument(
+            "file_path",
+            type=str,
+            help="Path to the Excel file"
+        )
+
+        parser.add_argument(
+            "--tenant",
+            type=str,
+            required=True,
+            help="Tenant subdomain/company code to import data for"
+        )
+
         parser.add_argument(
             "--sheet",
             type=str,
@@ -63,30 +89,73 @@ class Command(BaseCommand):
 
         file_path = kwargs["file_path"]
         sheet_name = kwargs["sheet"]
+        tenant_code = kwargs["tenant"]
 
-        # header=2 because the sheet has a 2-row banner above the real header
-        df = pd.read_excel(file_path, sheet_name=sheet_name, header=2)
-        df.columns = df.columns.str.strip()
-
-        print("Columns detected:", df.columns.tolist())
-
-        # Section-divider rows (e.g. "▌ 1. MECHANICAL", "→ 1.01 Pipes") have
-        # no Old Part No. — filter them out.
-        df = df[df["Old Part No."].notna()].copy()
-        print(f"Data rows after dropping section headers: {len(df)}")
-
-        tenant = Tenant.objects.first()
-        user = User.objects.first()
-
-        if not tenant:
-            self.stdout.write(self.style.ERROR("No tenant found"))
+        # ---------- GET TENANT ----------
+        try:
+            tenant = Tenant.objects.get(
+                subdomain=tenant_code,
+                is_active=True
+            )
+        except Tenant.DoesNotExist:
+            self.stdout.write(
+                self.style.ERROR(
+                    f"Tenant '{tenant_code}' not found or inactive"
+                )
+            )
             return
+
+        # ---------- GET A USER FROM THIS TENANT ----------
+        tenant_user = (
+            TenantUser.objects
+            .filter(tenant=tenant, is_active=True)
+            .select_related("user")
+            .first()
+        )
+
+        user = tenant_user.user if tenant_user else None
+
+        # ---------- READ EXCEL ----------
+        try:
+            # header=2 because the sheet has a 2-row banner
+            # above the real header
+            df = pd.read_excel(
+                file_path,
+                sheet_name=sheet_name,
+                header=2
+            )
+            df.columns = df.columns.str.strip()
+        except Exception as e:
+            self.stdout.write(
+                self.style.ERROR(f"Unable to read Excel file: {e}")
+            )
+            return
+
+        self.stdout.write(
+            f"Importing products for tenant: {tenant.company_name} "
+            f"({tenant.subdomain})"
+        )
+        self.stdout.write(f"Columns detected: {df.columns.tolist()}")
+
+        # Section-divider rows have no Old Part No.
+        if "Old Part No." not in df.columns:
+            self.stdout.write(
+                self.style.ERROR(
+                    "Column 'Old Part No.' was not found in the Excel sheet."
+                )
+            )
+            return
+
+        df = df[df["Old Part No."].notna()].copy()
+
+        self.stdout.write(
+            f"Data rows after dropping section headers: {len(df)}"
+        )
 
         created = 0
         skipped = 0
 
-        # Caches so we don't hit the DB for every single row for the same
-        # category/type/unit combination.
+        # Caches prevent repeated database queries
         category_cache = {}
         product_type_cache = {}
         unit_cache = {}
@@ -115,21 +184,27 @@ class Command(BaseCommand):
                 skipped += 1
                 continue
 
-            if Product.objects.filter(tenant=tenant, part_no=new_part_no).exists():
+            # ---------- PREVENT DUPLICATES WITHIN THIS TENANT ----------
+            if Product.objects.filter(
+                tenant=tenant,
+                part_no=new_part_no
+            ).exists():
                 skipped += 1
                 continue
 
-            # ── Category tree (L1 -> L2 -> L3) ──────────────────────────
-            # CAT / TYPE codes come from the part number itself, e.g.
-            # "ME.PP.100NB.SCH10.SMLS" -> cat_code="ME", type_code="PP"
+            # ── Category tree (L1 -> L2 -> L3) ──────────────
             segments = new_part_no.split(".")
             cat_code = segments[0] if len(segments) > 0 else ""
             type_code = segments[1] if len(segments) > 1 else ""
 
             category = None
+
             if l1_name and cat_code:
+
+                # ── L1 Category ──
                 cache_key_l1 = (cat_code, None)
                 l1_cat = category_cache.get(cache_key_l1)
+
                 if not l1_cat:
                     l1_cat, _ = ProductCategory.objects.get_or_create(
                         tenant=tenant,
@@ -141,39 +216,49 @@ class Command(BaseCommand):
 
                 category = l1_cat
 
+                # ── L2 Category ──
                 if l2_name and type_code:
                     l2_code = f"{cat_code}.{type_code}"
                     cache_key_l2 = (l2_code, l1_cat.id)
                     l2_cat = category_cache.get(cache_key_l2)
+
                     if not l2_cat:
-                        l2_cat, _ = ProductCategory.objects.get_or_create(
-                            tenant=tenant,
-                            code=l2_code,
-                            parent=l1_cat,
-                            defaults={"name": l2_name},
+                        l2_cat, _ = (
+                            ProductCategory.objects.get_or_create(
+                                tenant=tenant,
+                                code=l2_code,
+                                parent=l1_cat,
+                                defaults={"name": l2_name},
+                            )
                         )
                         category_cache[cache_key_l2] = l2_cat
 
                     category = l2_cat
 
+                    # ── L3 Category ──
                     if l3_name:
                         cache_key_l3 = (l3_name, l2_cat.id)
                         l3_cat = category_cache.get(cache_key_l3)
+
                         if not l3_cat:
-                            l3_cat, _ = ProductCategory.objects.get_or_create(
-                                tenant=tenant,
-                                code=None,
-                                parent=l2_cat,
-                                name=l3_name,
+                            l3_cat, _ = (
+                                ProductCategory.objects.get_or_create(
+                                    tenant=tenant,
+                                    code=None,
+                                    parent=l2_cat,
+                                    name=l3_name,
+                                )
                             )
                             category_cache[cache_key_l3] = l3_cat
 
                         category = l3_cat
 
-            # ── Unit ─────────────────────────────────────────────────────
+            # ── Unit ─────────────────────────────────────────
             unit = None
+
             if unit_name:
                 unit = unit_cache.get(unit_name)
+
                 if not unit:
                     unit, _ = UnitOfMeasure.objects.get_or_create(
                         tenant=tenant,
@@ -182,10 +267,12 @@ class Command(BaseCommand):
                     )
                     unit_cache[unit_name] = unit
 
-            # ── Product type ─────────────────────────────────────────────
+            # ── Product Type ─────────────────────────────────
             product_type = None
+
             if item_type:
                 product_type = product_type_cache.get(item_type)
+
                 if not product_type:
                     product_type, _ = ProductType.objects.get_or_create(
                         tenant=tenant,
@@ -194,12 +281,17 @@ class Command(BaseCommand):
                     )
                     product_type_cache[item_type] = product_type
 
+            # ── CREATE PRODUCT ───────────────────────────────
             try:
                 Product.objects.create(
                     tenant=tenant,
                     part_no=new_part_no,
                     legacy_part_no=old_part_no,
-                    name=description[:255] if description else new_part_no,
+                    name=(
+                        description[:255]
+                        if description
+                        else new_part_no
+                    ),
                     description=description,
                     category=category,
                     product_type=product_type,
@@ -217,13 +309,21 @@ class Command(BaseCommand):
 
             except Exception as e:
                 skipped += 1
-                self.stdout.write(f"Skipped row {index} ({new_part_no}) due to error: {e}")
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"Skipped row {index} "
+                        f"({new_part_no}) due to error: {e}"
+                    )
+                )
 
             if created % 500 == 0 and created != 0:
-                self.stdout.write(f"{created} products imported...")
+                self.stdout.write(
+                    f"{created} products imported..."
+                )
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"Import complete. Created: {created}, Skipped: {skipped}"
+                f"\nImport complete for {tenant.company_name}!\n"
+                f"Created: {created}, Skipped: {skipped}"
             )
         )
