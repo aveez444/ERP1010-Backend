@@ -382,8 +382,12 @@ class MaterialIssueSlip(TenantModelMixin):
     Outbound stock document. Issues materials to production / job work.
 
     indent is optional — issues can be ad hoc (maintenance, tooling, etc.)
-    job_order_ref is a placeholder CharField for the future production module.
-    
+
+    production_order is the real FK into apps.production (added once that
+    app existed). job_order_ref is kept as-is for backward compatibility
+    with anything already written against it, but new code should set
+    production_order instead — don't write to job_order_ref going forward.
+
     Flow:
         DRAFT   → save slip without affecting stock (for supervisor preview)
         ISSUED  → reserve/deduct stock + write StockLedger entries (atomic)
@@ -401,7 +405,14 @@ class MaterialIssueSlip(TenantModelMixin):
         help_text="Linked purchase indent if this issue was planned."
     )
     job_order_ref = models.CharField(max_length=100, blank=True,
-                                     help_text="Production job order reference (future module placeholder).")
+                                     help_text="Deprecated — kept for backward compatibility only. Use production_order.")
+    production_order = models.ForeignKey(
+        'production.ProductionOrder',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='material_issue_slips',
+        help_text="Production order this material is being issued for."
+    )
     issued_by = models.ForeignKey(User, on_delete=models.SET_NULL,
                                   null=True, blank=True, related_name='issued_slips')
     issued_at = models.DateTimeField(auto_now_add=True)

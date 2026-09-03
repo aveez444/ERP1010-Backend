@@ -77,7 +77,7 @@ class ApiUser(HttpUser):
     @task(2)
     def get_oa(self):
         with self.client.get(
-            "/api/orders/oa/",
+            "/api/oa/",
             name="GET OA",
             catch_response=True
         ) as response:

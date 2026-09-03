@@ -1,3 +1,4 @@
+import uuid
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.contrib.auth import authenticate
@@ -52,7 +53,12 @@ class TenantLoginView(APIView):
                 status=403
             )
 
+        # Generate new session_key on each login to invalidate previous device sessions
+        tenant_user.session_key = uuid.uuid4()
+        tenant_user.save(update_fields=['session_key'])
+
         refresh = RefreshToken.for_user(user)
+        refresh['session_key'] = str(tenant_user.session_key)
 
         return Response({
             "refresh": str(refresh),

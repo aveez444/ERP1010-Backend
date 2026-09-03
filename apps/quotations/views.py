@@ -173,12 +173,16 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
 
     @action(detail=False, methods=["get"])
     def dashboard_stats(self, request):
+        qs = Quotation.objects.all()
+        if hasattr(request, 'tenant') and request.tenant:
+            qs = qs.filter(tenant=request.tenant)
         return Response({
-            "under_review": Quotation.objects.filter(review_status="UNDER_REVIEW").count(),
-            "approved":     Quotation.objects.filter(review_status="APPROVED").count(),
-            "rejected":     Quotation.objects.filter(review_status="REJECTED").count(),
-            "accepted":     Quotation.objects.filter(client_status="ACCEPTED").count(),
-            "negotiation":  Quotation.objects.filter(client_status="UNDER_NEGOTIATION").count(),
+            "under_review": qs.filter(review_status="UNDER_REVIEW").count(),
+            "approved":     qs.filter(review_status="APPROVED").count(),
+            "rejected":     qs.filter(review_status="REJECTED").count(),
+            "quoted":       qs.filter(client_status="SENT").count(),
+            "negotiation":  qs.filter(client_status="UNDER_NEGOTIATION").count(),
+            "accepted":     qs.filter(client_status="ACCEPTED").count(),
         })
 
     @action(detail=True, methods=["post"], parser_classes=[MultiPartParser, FormParser])
