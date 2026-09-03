@@ -52,7 +52,7 @@ class ProjectViewSet(ModelPermissionMixin, TenantModelViewSet):
 
     def get_queryset(self):
         qs = Project.objects.filter(tenant=self.request.tenant).select_related(
-            'customer', 'project_manager', 'sales_order', 'bom'
+            'customer', 'project_manager', 'sales_order', 'active_package'
         ).prefetch_related('milestones', 'documents')
 
         params = self.request.query_params
@@ -72,28 +72,28 @@ class ProjectViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         return qs.order_by('-created_at')
 
-    @action(detail=True, methods=['post'], url_path='assign-bom')
-    def assign_bom(self, request, pk=None):
-        """POST /projects/{id}/assign-bom/ Body: { "bom_id": "<uuid>" }"""
+    @action(detail=True, methods=['post'], url_path='assign-package')
+    def assign_package(self, request, pk=None):
+        """POST /projects/{id}/assign-package/ Body: { "package_id": "<uuid>" }"""
         _require_manager(request)
         project = self.get_object()
-        bom_id = request.data.get('bom_id')
-        if not bom_id:
-            raise ValidationError({"bom_id": "Required."})
+        package_id = request.data.get('package_id') or request.data.get('bom_id')
+        if not package_id:
+            raise ValidationError({"package_id": "Required."})
 
-        from apps.engineering.models import EngineeringBOM
+        from apps.engineering.models import EngineeringPackage
         try:
-            bom = EngineeringBOM.objects.get(id=bom_id, tenant=request.tenant)
-        except EngineeringBOM.DoesNotExist:
-            raise ValidationError({"bom_id": "BOM not found in this tenant."})
+            package = EngineeringPackage.objects.get(id=package_id, tenant=request.tenant)
+        except EngineeringPackage.DoesNotExist:
+            raise ValidationError({"package_id": "Package not found in this tenant."})
 
-        if bom.status != 'APPROVED':
+        if package.status not in ('RELEASED', 'ACCEPTED'):
             raise ValidationError({
-                "bom_id": f"BOM is not approved (status: {bom.status})."
+                "package_id": f"Engineering package is not released or accepted (status: {package.status})."
             })
 
-        project.bom = bom
-        project.save(update_fields=['bom'])
+        project.active_package = package
+        project.save(update_fields=['active_package'])
         return Response(ProjectDetailSerializer(project, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
