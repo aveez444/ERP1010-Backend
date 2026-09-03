@@ -4,6 +4,11 @@ from django.db import models
 from django.contrib.auth.models import User
 from core.mixins import TenantModelMixin
 
+def clean_str_field(val):
+    if not val:
+        return val
+    return str(val).strip().lstrip('-').strip()
+
 
 class Customer(TenantModelMixin):
 
@@ -65,6 +70,16 @@ class Customer(TenantModelMixin):
         ordering = ["company_name"]
 
     def save(self, *args, **kwargs):
+        if self.credit_period_days is not None:
+            self.credit_period_days = abs(self.credit_period_days)
+        if self.tds_percentage is not None:
+            self.tds_percentage = abs(self.tds_percentage)
+
+        self.pan_number = clean_str_field(self.pan_number)
+        self.gst_number = clean_str_field(self.gst_number)
+        self.telephone_primary = clean_str_field(self.telephone_primary)
+        self.telephone_secondary = clean_str_field(self.telephone_secondary)
+
         if not self.customer_code:
             last = Customer.objects.order_by("-customer_code").first()
 
@@ -93,6 +108,10 @@ class CustomerPOC(models.Model):
     is_primary = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def save(self, *args, **kwargs):
+        self.phone = clean_str_field(self.phone)
+        super().save(*args, **kwargs)
+
 
 class CustomerAddress(models.Model):
 
@@ -113,3 +132,7 @@ class CustomerAddress(models.Model):
     contact_number = models.CharField(max_length=20, blank=True)
     is_default = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        self.contact_number = clean_str_field(self.contact_number)
+        super().save(*args, **kwargs)

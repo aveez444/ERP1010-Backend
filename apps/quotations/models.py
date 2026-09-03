@@ -3,6 +3,7 @@ from django.db import models, transaction
 from django.contrib.auth.models import User
 from core.mixins import TenantModelMixin
 from apps.enquiries.models import Enquiry
+from apps.customers.models import clean_str_field
 
 
 def default_warranty_matrix():
@@ -117,6 +118,16 @@ class Quotation(TenantModelMixin):
     created_at = models.DateTimeField(auto_now_add=True)
 
     def save(self, *args, **kwargs):
+        # Sanitize recommended spares
+        if self.recommended_spares and isinstance(self.recommended_spares, list):
+            for spare in self.recommended_spares:
+                if 'recommended_qty' in spare and spare['recommended_qty']:
+                    spare['recommended_qty'] = clean_str_field(spare['recommended_qty'])
+                if 'lead_time' in spare and spare['lead_time']:
+                    spare['lead_time'] = clean_str_field(spare['lead_time'])
+
+        self.po_number = clean_str_field(self.po_number)
+
         if not self.quotation_number:
             with transaction.atomic():
                 last = (
@@ -163,6 +174,14 @@ class QuotationLineItem(models.Model):
 
     tax_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
     line_total = models.DecimalField(max_digits=15, decimal_places=2)
+
+    def save(self, *args, **kwargs):
+        if self.quantity is not None:
+            self.quantity = abs(self.quantity)
+        if self.unit_price is not None:
+            self.unit_price = abs(self.unit_price)
+        self.hsn_snapshot = clean_str_field(self.hsn_snapshot)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.product_name_snapshot} - {self.quotation.quotation_number}"

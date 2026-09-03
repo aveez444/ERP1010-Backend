@@ -53,7 +53,7 @@ class EnquiryRevisionSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'enquiry_number', 'revision_number', 'revision_reason',
             'changed_fields', 'status', 'due_date', 'subject', 'product_name',
-            'prospective_value', 'assigned_to_name', 'created_by_name', 'created_at',
+            'prospective_value', 'assigned_to_name', 'created_by_name', 'created_at','customer_detail', 
             'poc', 'poc_detail', 'poc_name', 'poc_email', 'poc_phone', 'poc_designation'
         ]
     

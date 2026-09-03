@@ -4,7 +4,7 @@ import uuid
 from django.db import models
 from django.contrib.auth.models import User
 from core.mixins import TenantModelMixin
-from apps.customers.models import Customer, CustomerPOC
+from apps.customers.models import Customer, CustomerPOC, clean_str_field
 
 
 class Enquiry(TenantModelMixin):
@@ -38,11 +38,12 @@ class Enquiry(TenantModelMixin):
         ('PURCHASE', 'Purchase'),
         ('NEGOTIATION', 'Negotiation'),
         ('TENDER', 'Tender'),
+        ('DIRECT', 'Direct'),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
-    enquiry_number = models.CharField(max_length=50, unique=True, blank=True)
+    enquiry_number = models.CharField(max_length=50, blank=True)
     enquiry_date = models.DateField(null=True, blank=True)
 
     # ── LIVE FK – no snapshot needed. Customer data is always current. ──
@@ -140,12 +141,23 @@ class Enquiry(TenantModelMixin):
             models.Index(fields=['enquiry_number', 'is_latest_revision']),
             models.Index(fields=['parent_enquiry', 'revision_number']),
         ]
+        unique_together = ('enquiry_number', 'revision_number')
 
     def save(self, *args, **kwargs):
+        if self.emd_amount is not None:
+            self.emd_amount = abs(self.emd_amount)
+        if self.emd_return_amount is not None:
+            self.emd_return_amount = abs(self.emd_return_amount)
+
+        self.tender_number = clean_str_field(self.tender_number)
+        self.transaction_id = clean_str_field(self.transaction_id)
+
         if not self.enquiry_number:
-            last = Enquiry.objects.filter(is_latest_revision=True).order_by("-created_at").first()
-            number = 1 if not last else int(last.enquiry_number[3:]) + 1
-            self.enquiry_number = f"ENQ{number:05d}"
+            from django.db import transaction
+            with transaction.atomic():
+                last = Enquiry.objects.select_for_update().filter(is_latest_revision=True).order_by("-enquiry_number").first()
+                number = 1 if not last else int(last.enquiry_number[3:]) + 1
+                self.enquiry_number = f"ENQ{number:05d}"
         super().save(*args, **kwargs)
 
     def create_revision(self, updated_data, changed_by, reason=None):
@@ -160,27 +172,31 @@ class Enquiry(TenantModelMixin):
         Returns:
             The new revision Enquiry instance
         """
-        # Mark current as not latest
-        self.is_latest_revision = False
-        self.save(update_fields=['is_latest_revision'])
-        
-        # Create new revision
-        revision = Enquiry.objects.create(
-            parent_enquiry=self.parent_enquiry or self,
-            revision_number=self.revision_number + 1,
-            is_latest_revision=True,
-            revision_reason=reason or f"Revision {self.revision_number + 1}",
-            changed_fields=updated_data,
-            created_by=changed_by,
-            **{field: updated_data.get(field, getattr(self, field)) 
-               for field in ['customer', 'subject', 'product_name', 'assigned_to', 'priority',
-                            'enquiry_type', 'source_of_enquiry', 'due_date', 'target_submission_date',
-                            'prospective_value', 'currency', 'region', 'regional_manager', 'status',
-                            'rejection_reason', 'emd_amount', 'dd_pbg', 'emd_due_date', 'tender_number',
-                            'transaction_id', 'emd_return_amount', 'emd_return_date', 'enquiry_date']}
-        )
-        
-        return revision
+        from django.db import transaction
+        with transaction.atomic():
+            # Create new revision first so the sequence generator can query this parent as latest
+            revision = Enquiry.objects.create(
+                tenant=self.tenant,
+                parent_enquiry=self.parent_enquiry or self,
+                enquiry_number=self.enquiry_number,  # Keep the same enquiry number!
+                revision_number=self.revision_number + 1,
+                is_latest_revision=True,
+                revision_reason=reason or f"Revision {self.revision_number + 1}",
+                changed_fields=updated_data,
+                created_by=changed_by,
+                **{field: updated_data.get(field, getattr(self, field)) 
+                   for field in ['customer', 'subject', 'product_name', 'assigned_to', 'priority',
+                                'enquiry_type', 'source_of_enquiry', 'due_date', 'target_submission_date',
+                                'prospective_value', 'currency', 'region', 'regional_manager', 'status',
+                                'rejection_reason', 'emd_amount', 'dd_pbg', 'emd_due_date', 'tender_number',
+                                'transaction_id', 'emd_return_amount', 'emd_return_date', 'enquiry_date']}
+            )
+            
+            # Now mark the parent (current version) as not latest
+            self.is_latest_revision = False
+            self.save(update_fields=['is_latest_revision'])
+            
+            return revision
 
     def can_be_revised(self):
         """Determine if enquiry can be revised based on status"""

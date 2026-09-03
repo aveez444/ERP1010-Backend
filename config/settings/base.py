@@ -203,3 +203,6 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'   # ← add this line
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+X_FRAME_OPTIONS = 'ALLOWALL'
+
+

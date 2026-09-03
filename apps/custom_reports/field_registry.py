@@ -95,6 +95,7 @@ FIELD_REGISTRY = {
                 ("PURCHASE",    "Purchase"),
                 ("NEGOTIATION", "Negotiation"),
                 ("TENDER",      "Tender"),
+                ("DIRECT",      "Direct"),
             ],
         },
         "source_of_enquiry": {

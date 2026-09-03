@@ -3,6 +3,7 @@ import uuid
 from django.db import models
 from django.contrib.auth.models import User
 from core.mixins import TenantModelMixin
+from apps.customers.models import clean_str_field
 
 
 class ProductCategory(TenantModelMixin):
@@ -302,6 +303,21 @@ class Product(TenantModelMixin):
         return f"{prefix}.{name_code}.{last_number + 1:03d}"
 
     def save(self, *args, **kwargs):
+        if self.lead_time_days is not None:
+            self.lead_time_days = abs(self.lead_time_days)
+        if self.weight is not None:
+            self.weight = abs(self.weight)
+        if self.default_purchase_price is not None:
+            self.default_purchase_price = abs(self.default_purchase_price)
+        if self.default_sale_price is not None:
+            self.default_sale_price = abs(self.default_sale_price)
+        if self.min_stock_level is not None:
+            self.min_stock_level = abs(self.min_stock_level)
+        if self.max_stock_level is not None:
+            self.max_stock_level = abs(self.max_stock_level)
+
+        self.hsn_code = clean_str_field(self.hsn_code)
+        self.barcode = clean_str_field(self.barcode)
 
         if not self.part_no:
             self.part_no = self.generate_part_no()

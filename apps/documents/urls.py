@@ -1,7 +1,14 @@
 # apps/documents/urls.py
 
 from django.urls import path
-from .views import QuotationPDFView, ProformaPDFView, OrderAcknowledgementPDFView, LetterheadView
+from .views import (
+    QuotationPDFView,
+    ProformaPDFView,
+    OrderAcknowledgementPDFView,
+    LetterheadView,
+    CompanyDocumentListView,
+    CompanyDocumentDetailView,
+)
 
 urlpatterns = [
     # Quotation PDF
@@ -15,4 +22,8 @@ urlpatterns = [
     
     # Letterhead config
     path('letterhead/', LetterheadView.as_view(), name='letterhead'),
+
+    # Document Repository
+    path('repository/', CompanyDocumentListView.as_view(), name='document-repository-list'),
+    path('repository/<uuid:pk>/', CompanyDocumentDetailView.as_view(), name='document-repository-detail'),
 ]

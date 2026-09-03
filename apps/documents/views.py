@@ -1285,3 +1285,74 @@ class LetterheadView(APIView):
                 'leaves the middle completely blank.'
             ),
         })
+
+
+from .models import CompanyDocument
+from .serializers import CompanyDocumentSerializer
+from django.db.models import Q
+from rest_framework.generics import ListCreateAPIView, RetrieveAPIView
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
+
+
+class CompanyDocumentListView(ListCreateAPIView):
+    """
+    API for listing repository documents and uploading new documents.
+    Supports query parameters:
+      - ?category=sales-marketing / customer-support / etc.
+      - ?search=keyword
+      - ?file_type=pdf / docx / etc.
+    """
+    serializer_class = CompanyDocumentSerializer
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get_queryset(self):
+        qs = CompanyDocument.objects.filter(is_active=True)
+        if hasattr(self.request, 'tenant') and self.request.tenant:
+            qs = qs.filter(tenant=self.request.tenant)
+        elif 'x-tenant-id' in self.request.headers:
+            qs = qs.filter(tenant_id=self.request.headers['x-tenant-id'])
+
+        category = self.request.query_params.get('category')
+        if category:
+            qs = qs.filter(category=category)
+
+        search = self.request.query_params.get('search')
+        if search:
+            qs = qs.filter(Q(title__icontains=search) | Q(description__icontains=search))
+
+        file_type = self.request.query_params.get('file_type')
+        if file_type:
+            qs = qs.filter(file_type__iexact=file_type)
+
+        return qs.order_by('-created_at')
+
+    def perform_create(self, serializer):
+        tenant = None
+        if hasattr(self.request, 'tenant') and self.request.tenant:
+            tenant = self.request.tenant
+        elif 'x-tenant-id' in self.request.headers:
+            from apps.tenants.models import Tenant
+            try:
+                tenant = Tenant.objects.get(id=self.request.headers['x-tenant-id'])
+            except Exception:
+                pass
+        
+        if not tenant and hasattr(self.request.user, 'tenant'):
+            tenant = self.request.user.tenant
+
+        serializer.save(tenant=tenant)
+
+
+class CompanyDocumentDetailView(RetrieveAPIView):
+    """Read-only API for retrieving metadata of a single document."""
+    serializer_class = CompanyDocumentSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        qs = CompanyDocument.objects.filter(is_active=True)
+        if hasattr(self.request, 'tenant') and self.request.tenant:
+            qs = qs.filter(tenant=self.request.tenant)
+        elif 'x-tenant-id' in self.request.headers:
+            qs = qs.filter(tenant_id=self.request.headers['x-tenant-id'])
+        return qs

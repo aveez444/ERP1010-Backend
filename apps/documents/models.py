@@ -108,3 +108,62 @@ class TenantLetterhead(models.Model):
 
     def __str__(self):
         return f"Letterhead — {self.tenant.company_name}"
+
+
+import os
+import uuid
+from core.mixins import TenantModelMixin
+
+
+class DocumentCategory(models.TextChoices):
+    SALES_MARKETING  = 'sales-marketing',  'Sales & Marketing'
+    CUSTOMER_SUPPORT = 'customer-support', 'Customer Support'
+    LOGISTICS        = 'logistics',        'Logistics & Procurement'
+    VENDORS          = 'vendors',          'Vendors'
+    ENGINEERING      = 'engineering',      'Engineering'
+    PURCHASE         = 'purchase',         'Purchase'
+    INVENTORY        = 'inventory',        'Inventory'
+    QUALITY_CONTROL  = 'quality-control',  'Quality Control'
+    GENERAL          = 'general',          'General'
+
+
+class CompanyDocument(TenantModelMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField(max_length=255, help_text="Document title")
+    category = models.CharField(
+        max_length=50,
+        choices=DocumentCategory.choices,
+        default=DocumentCategory.SALES_MARKETING,
+        help_text="Folder / Category for this document",
+    )
+    description = models.TextField(blank=True, help_text="Brief description of the document contents")
+    file = models.FileField(
+        upload_to='company_documents/%Y/%m/',
+        help_text="Upload document (PDF, Word, Excel, Image, etc.)"
+    )
+    file_type = models.CharField(max_length=20, blank=True, help_text="File extension (e.g. pdf, docx, xlsx)")
+    file_size = models.PositiveIntegerField(default=0, help_text="File size in bytes")
+    version = models.CharField(max_length=20, default='1.0', blank=True, help_text="Document version (e.g. 1.0, 2.1)")
+    is_active = models.BooleanField(default=True, help_text="Whether this document is visible to users")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Company Document'
+        verbose_name_plural = 'Company Documents'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.title} ({self.get_category_display()})"
+
+    def save(self, *args, **kwargs):
+        if self.file:
+            if not self.file_type:
+                ext = os.path.splitext(self.file.name)[1].lstrip('.').lower()
+                self.file_type = ext
+            try:
+                if hasattr(self.file, 'size') and self.file.size:
+                    self.file_size = self.file.size
+            except Exception:
+                pass
+        super().save(*args, **kwargs)

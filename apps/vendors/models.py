@@ -57,6 +57,12 @@ class VendorDocType(models.TextChoices):
 # Vendor (core master record)
 # ─────────────────────────────────────────────────────────────────────────────
 
+def clean_str_field(val):
+    if not val:
+        return val
+    return str(val).strip().lstrip('-').strip()
+
+
 class Vendor(TenantModelMixin):
     """
     Central vendor master. Shared across Purchase, QC, and Accounts modules.
@@ -125,6 +131,14 @@ class Vendor(TenantModelMixin):
         ]
 
     def save(self, *args, **kwargs):
+        if self.credit_days is not None:
+            self.credit_days = abs(self.credit_days)
+        if self.lead_time_days is not None:
+            self.lead_time_days = abs(self.lead_time_days)
+
+        self.pan = clean_str_field(self.pan)
+        self.gstin = clean_str_field(self.gstin)
+
         if not self.vendor_code:
             # Tenant-scoped sequential code to avoid cross-tenant collisions
             last = (Vendor.objects
@@ -166,6 +180,7 @@ class VendorContact(models.Model):
         ordering = ['-is_primary', 'name']
 
     def save(self, *args, **kwargs):
+        self.phone = clean_str_field(self.phone)
         # If this contact is being set as primary, demote others
         if self.is_primary:
             VendorContact.objects.filter(vendor=self.vendor, is_primary=True).exclude(pk=self.pk).update(is_primary=False)
@@ -214,6 +229,10 @@ class VendorAddress(models.Model):
 
     def __str__(self):
         return f'{self.address_type}: {self.line1}, {self.city} ({self.vendor.vendor_code})'
+
+    def save(self, *args, **kwargs):
+        self.gstin_for_address = clean_str_field(self.gstin_for_address)
+        super().save(*args, **kwargs)
 
 
 class VendorDocument(models.Model):

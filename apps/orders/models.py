@@ -4,6 +4,7 @@ from django.utils import timezone
 from django.contrib.auth.models import User
 from core.mixins import TenantModelMixin
 from apps.quotations.models import Quotation
+from apps.customers.models import clean_str_field
 
 
 class OrderAcknowledgement(TenantModelMixin):
@@ -56,6 +57,19 @@ class OrderAcknowledgement(TenantModelMixin):
         if self.is_cancelled and not self.cancelled_at:
             self.cancelled_at = timezone.now()
             self.status = "CANCELLED"
+
+        # Sanitize snapshots and transport details
+        if self.billing_snapshot and isinstance(self.billing_snapshot, dict):
+            if 'contact_number' in self.billing_snapshot and self.billing_snapshot['contact_number']:
+                self.billing_snapshot['contact_number'] = clean_str_field(self.billing_snapshot['contact_number'])
+
+        if self.shipping_snapshot and isinstance(self.shipping_snapshot, dict):
+            if 'contact_number' in self.shipping_snapshot and self.shipping_snapshot['contact_number']:
+                self.shipping_snapshot['contact_number'] = clean_str_field(self.shipping_snapshot['contact_number'])
+
+        if self.transport_details and isinstance(self.transport_details, dict):
+            if 'loi_number' in self.transport_details and self.transport_details['loi_number']:
+                self.transport_details['loi_number'] = clean_str_field(self.transport_details['loi_number'])
 
         # Auto-generate OA number if not set
         if not self.oa_number:
@@ -247,6 +261,15 @@ class OACommercialTerms(models.Model):
     commission_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
     consultant_charges = models.DecimalField(max_digits=15, decimal_places=2, default=0)
 
+    def save(self, *args, **kwargs):
+        if self.commission_percentage is not None:
+            self.commission_percentage = abs(self.commission_percentage)
+        if self.commission_amount is not None:
+            self.commission_amount = abs(self.commission_amount)
+        if self.consultant_charges is not None:
+            self.consultant_charges = abs(self.consultant_charges)
+        super().save(*args, **kwargs)
+
 
 class Order(TenantModelMixin):
 
@@ -260,7 +283,10 @@ class Order(TenantModelMixin):
         ('PLANNING', 'Planning'),
         ('ENGINEERING', 'Engineering'),
         ('PRODUCTION', 'Production'),
+        ('ASSEMBLY', 'Assembly'),
         ('QA', 'QA'),
+        ('FINAL_DOC', 'Final Documentation'),
+        ('LOGISTICS', 'Logistics'),
         ('DISPATCH', 'Dispatch'),
     ]
 
