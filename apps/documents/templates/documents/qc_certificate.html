@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<!-- templates/documents/qc_certificate.html -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>QC Certificate — {{ order.qc_number }}</title>
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    @page {
+      size: A4;
+      margin-top: 35mm;
+      margin-bottom: 25mm;
+      margin-left: 12mm;
+      margin-right: 12mm;
+    }
+
+    body {
+      font-family: 'Helvetica Neue', Arial, sans-serif;
+      font-size: 9.5pt;
+      color: #1a1a1a;
+      background: white;
+      line-height: 1.5;
+    }
+
+    .container {
+      width: 100%;
+    }
+
+    /* TITLE BAR */
+    .title-bar {
+      display: table;
+      width: 100%;
+      border-bottom: 2.5px solid #122C41;
+      padding-bottom: 8px;
+      margin-bottom: 14px;
+    }
+
+    .title-bar-left,
+    .title-bar-right {
+      display: table-cell;
+      vertical-align: bottom;
+    }
+
+    .title-bar-right {
+      text-align: right;
+    }
+
+    .doc-title {
+      font-size: 22px;
+      font-weight: 800;
+      color: #122C41;
+      letter-spacing: -0.3px;
+      text-transform: uppercase;
+    }
+
+    .doc-subtitle {
+      font-size: 9pt;
+      color: #64748b;
+      margin-top: 2px;
+    }
+
+    .doc-badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 4px;
+      font-size: 11pt;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .badge-pass {
+      background: #e6fff5;
+      color: #0a9e6e;
+      border: 1px solid #0fc878;
+    }
+
+    .badge-fail {
+      background: #fef2f2;
+      color: #dc2626;
+      border: 1px solid #dc2626;
+    }
+
+    .badge-hold {
+      background: #fff7ed;
+      color: #c2410c;
+      border: 1px solid #f97316;
+    }
+
+    /* META BOXES */
+    .meta-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 16px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+    }
+
+    .meta-table td {
+      padding: 8px 12px;
+      vertical-align: top;
+      border: 1px solid #e2e8f0;
+      width: 50%;
+    }
+
+    .meta-label {
+      font-size: 8pt;
+      color: #64748b;
+      font-weight: 600;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+
+    .meta-value {
+      font-size: 9.5pt;
+      color: #0f172a;
+      font-weight: 700;
+    }
+
+    /* SECTION TITLE */
+    .section-title {
+      font-size: 11pt;
+      font-weight: 700;
+      color: #122C41;
+      border-bottom: 1.5px solid #e2e8f0;
+      padding-bottom: 4px;
+      margin-top: 14px;
+      margin-bottom: 8px;
+    }
+
+    /* RESULTS TABLE */
+    .results-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 16px;
+      font-size: 8.8pt;
+    }
+
+    .results-table th {
+      background: #122C41;
+      color: white;
+      padding: 6px 8px;
+      text-align: left;
+      font-weight: 600;
+      font-size: 8pt;
+      text-transform: uppercase;
+    }
+
+    .results-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: middle;
+    }
+
+    .results-table tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+
+    .status-pill {
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 7.8pt;
+    }
+
+    .status-pass {
+      background: #e6fff5;
+      color: #0a9e6e;
+    }
+
+    .status-fail {
+      background: #fef2f2;
+      color: #dc2626;
+    }
+
+    .status-na {
+      background: #f1f5f9;
+      color: #64748b;
+    }
+
+    /* SIGN OFF BOX */
+    .sign-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 24px;
+    }
+
+    .sign-table td {
+      width: 50%;
+      vertical-align: top;
+      padding: 10px 14px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+    }
+
+    .sign-line {
+      height: 40px;
+      border-bottom: 1px dashed #94a3b8;
+      margin-bottom: 6px;
+    }
+
+    .footer {
+      margin-top: 20px;
+      text-align: center;
+      font-size: 7.5pt;
+      color: #94a3b8;
+      border-top: 1px solid #e2e8f0;
+      padding-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- TITLE BAR -->
+    <div class="title-bar">
+      <div class="title-bar-left">
+        <div class="doc-title">Quality Inspection Certificate</div>
+        <div class="doc-subtitle">Quality Assurance & Compliance Certificate of Testing</div>
+      </div>
+      <div class="title-bar-right">
+        {% if order.outcome == 'PASS' %}
+          <span class="doc-badge badge-pass">PASSED</span>
+        {% elif order.outcome == 'FAIL' %}
+          <span class="doc-badge badge-fail">FAILED</span>
+        {% else %}
+          <span class="doc-badge badge-hold">ON HOLD</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- META INFORMATION -->
+    <table class="meta-table">
+      <tr>
+        <td>
+          <div class="meta-label">Inspection Order Number</div>
+          <div class="meta-value">{{ order.qc_number }}</div>
+          <div style="font-size: 8pt; color: #64748b; margin-top: 2px;">
+            Stage: {{ order.get_qc_type_display }} &bull; Ref: {{ order.reference_type|default:"Direct" }}
+          </div>
+        </td>
+        <td>
+          <div class="meta-label">Date of Inspection</div>
+          <div class="meta-value">{{ order.completed_at|date:"d M Y, H:i"|default:order.created_at|date:"d M Y" }}</div>
+          <div style="font-size: 8pt; color: #64748b; margin-top: 2px;">
+            Status: {{ order.get_status_display }}
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <div class="meta-label">Material / Item Specification</div>
+          <div class="meta-value">{{ item.item_code }}</div>
+          <div style="font-size: 8.5pt; color: #334155;">{{ item.name }}</div>
+        </td>
+        <td>
+          <div class="meta-label">Lot & Quantity Sampled</div>
+          <div class="meta-value">Batch: {{ batch.batch_number|default:"N/A" }}</div>
+          <div style="font-size: 8.5pt; color: #334155; margin-top: 2px;">
+            Sample Qty: <strong>{{ order.sample_qty }}</strong> &bull;
+            Passed: <strong style="color: #0a9e6e;">{{ order.passed_qty }}</strong> &bull;
+            Failed: <strong style="color: #dc2626;">{{ order.failed_qty }}</strong>
+          </div>
+        </td>
+      </tr>
+    </table>
+
+    <!-- CHECKLIST RESULTS -->
+    <div class="section-title">Checklist & Inspection Parameters</div>
+    <table class="results-table">
+      <thead>
+        <tr>
+          <th style="width: 5%;">#</th>
+          <th style="width: 25%;">Parameter</th>
+          <th style="width: 14%;">Type</th>
+          <th style="width: 28%;">Acceptance Criteria / Limit</th>
+          <th style="width: 18%;">Measured Value</th>
+          <th style="width: 10%;">Result</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in results %}
+          <tr>
+            <td>{{ forloop.counter }}</td>
+            <td>
+              <strong>{{ r.parameter.parameter_name }}</strong>
+            </td>
+            <td>{{ r.parameter.get_parameter_type_display }}</td>
+            <td style="color: #475569;">
+              {% if r.parameter.acceptance_criteria %}
+                {{ r.parameter.acceptance_criteria }}
+              {% endif %}
+              {% if r.parameter.min_value or r.parameter.max_value %}
+                <div style="font-size: 8pt; color: #0284c7;">
+                  Spec: [{{ r.parameter.min_value|default:"-∞" }} to {{ r.parameter.max_value|default:"+∞" }}] {{ r.parameter.measurement_unit }}
+                </div>
+              {% endif %}
+            </td>
+            <td>
+              <strong>{{ r.measured_value|default:"—" }}</strong>
+            </td>
+            <td>
+              {% if r.status == 'PASS' %}
+                <span class="status-pill status-pass">PASS</span>
+              {% elif r.status == 'FAIL' %}
+                <span class="status-pill status-fail">FAIL</span>
+              {% else %}
+                <span class="status-pill status-na">N/A</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="6" style="text-align: center; color: #94a3b8; padding: 14px;">
+              No individual parameters recorded. General lot outcome applied.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% if order.remarks %}
+      <div style="margin-bottom: 16px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 8px 12px; border-radius: 4px;">
+        <span style="font-size: 8pt; font-weight: 700; color: #475569; text-transform: uppercase;">Inspector Remarks:</span>
+        <div style="font-size: 9pt; color: #1e293b; margin-top: 2px;">{{ order.remarks }}</div>
+      </div>
+    {% endif %}
+
+    <!-- SIGN-OFF SECTION -->
+    <table class="sign-table">
+      <tr>
+        <td>
+          <div class="meta-label">Inspected By</div>
+          <div class="sign-line"></div>
+          <div class="meta-value">{{ order.inspector.get_full_name|default:order.inspector.username|default:"Quality Inspector" }}</div>
+          <div style="font-size: 8pt; color: #64748b;">Quality Assurance Dept.</div>
+        </td>
+        <td>
+          <div class="meta-label">Authorized Signatory / QA Manager</div>
+          <div class="sign-line"></div>
+          <div class="meta-value">{{ tenant.name|default:"ApoCorp Enterprise" }}</div>
+          <div style="font-size: 8pt; color: #64748b;">Verified and Released</div>
+        </td>
+      </tr>
+    </table>
+
+    <div class="footer">
+      This is a computer-generated quality assurance certificate issued by ApoCorp ERP.
+    </div>
+  </div>
+</body>
+</html>
