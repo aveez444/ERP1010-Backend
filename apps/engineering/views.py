@@ -4,7 +4,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -37,6 +37,10 @@ from .services import (
 # Helpers
 # ─────────────────────────────────────────────────────────────────────────────
 
+import logging
+logger = logging.getLogger(__name__)
+
+
 def _get_tenant_user(request):
     return TenantUser.objects.filter(
         user=request.user, tenant=request.tenant
@@ -45,9 +49,14 @@ def _get_tenant_user(request):
 
 def _require_engineering(request):
     tu = _get_tenant_user(request)
-    # Engineering team role check - adjust based on your role system
+    # Engineering team role check - strictly manager or engineering
     if not tu or tu.role not in ('engineering', 'manager'):
-        raise PermissionDenied("Only engineering team members can perform this action.")
+        logger.warning(
+            "Engineering action denied for user '%s' (role: '%s')",
+            request.user.username,
+            getattr(tu, 'role', None),
+        )
+        raise PermissionDenied("Only engineering team members or managers can perform this action.")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -66,13 +75,33 @@ class EngineeringItemViewSet(ModelPermissionMixin, TenantModelViewSet):
     - ?is_active=true|false
     """
     permission_classes = [IsAuthenticated]
-    parser_classes = [MultiPartParser, FormParser]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
     
     def get_serializer_class(self):
         if self.action == 'list':
             return EngineeringItemMasterListSerializer
         return EngineeringItemMasterDetailSerializer
     
+    def perform_create(self, serializer):
+        _require_engineering(self.request)
+        instance = serializer.save(tenant=self.request.tenant)
+        logger.info(
+            "Engineering item created: code=%s, id=%s by user=%s",
+            instance.item_code,
+            instance.id,
+            self.request.user.username,
+        )
+
+    def perform_update(self, serializer):
+        _require_engineering(self.request)
+        instance = serializer.save()
+        logger.info(
+            "Engineering item updated: code=%s, id=%s by user=%s",
+            instance.item_code,
+            instance.id,
+            self.request.user.username,
+        )
+
     def get_queryset(self):
         qs = EngineeringItemMaster.objects.filter(
             tenant=self.request.tenant
@@ -128,6 +157,7 @@ class EngineeringItemViewSet(ModelPermissionMixin, TenantModelViewSet):
                 specification=serializer.validated_data.get('specification', item.specification),
                 change_description=serializer.validated_data['change_description'],
                 effective_date=serializer.validated_data['effective_date'],
+                document=serializer.validated_data.get('document'),
                 is_current=True,
                 created_by=request.user,
             )
@@ -269,6 +299,65 @@ class EngineeringItemViewSet(ModelPermissionMixin, TenantModelViewSet):
             for item in qs[:100]  # Limit for dropdown performance
         ])
 
+    @action(detail=True, methods=['get'], url_path='where-used')
+    def where_used(self, request, pk=None):
+        """
+        GET /engineering/items/{id}/where-used/
+        Returns:
+        - parent_boms: BOMs where this item is the top-level parent
+        - component_boms: BOMs where this item is used as a component line
+        """
+        item = self.get_object()
+        from .models import EngineeringBOM, BOMLine
+
+        parent_boms = EngineeringBOM.objects.filter(
+            parent_item=item,
+            tenant=request.tenant
+        ).select_related('parent_item').order_by('-created_at')
+
+        parent_data = [
+            {
+                'id': str(b.id),
+                'bom_number': b.bom_number,
+                'name': b.name,
+                'version': b.version,
+                'status': b.status,
+                'is_active': b.is_active,
+                'effective_date': b.effective_date.isoformat() if b.effective_date else None,
+            }
+            for b in parent_boms
+        ]
+
+        component_lines = BOMLine.objects.filter(
+            item=item,
+            bom__tenant=request.tenant
+        ).select_related('bom', 'bom__parent_item').order_by('-bom__created_at')
+
+        component_data = [
+            {
+                'bom_id': str(line.bom.id),
+                'bom_number': line.bom.bom_number,
+                'bom_name': line.bom.name,
+                'bom_version': line.bom.version,
+                'bom_status': line.bom.status,
+                'parent_item_code': line.bom.parent_item.item_code if line.bom.parent_item else '—',
+                'parent_item_name': line.bom.parent_item.name if line.bom.parent_item else '—',
+                'quantity': float(line.quantity),
+                'uom': line.uom,
+                'reference_designator': line.reference_designator,
+                'is_phantom': line.is_phantom,
+            }
+            for line in component_lines
+        ]
+
+        return Response({
+            'item_id': str(item.id),
+            'item_code': item.item_code,
+            'name': item.name,
+            'parent_boms': parent_data,
+            'component_boms': component_data,
+        })
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Engineering Document ViewSet
@@ -278,7 +367,7 @@ class EngineeringDocumentViewSet(ModelPermissionMixin, TenantModelViewSet):
     """Direct CRUD for Engineering Documents (for when you need to update/delete)"""
     serializer_class = EngineeringDocumentSerializer
     permission_classes = [IsAuthenticated]
-    parser_classes = [MultiPartParser, FormParser]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
     
     def get_queryset(self):
         qs = EngineeringDocument.objects.filter(
