@@ -8,6 +8,6 @@ Pillow
 whitenoise
 gunicorn
 django-storages[azure]
-playwright==1.54.0
+# playwright==1.54.0
 pymupdf
 openpyxl 

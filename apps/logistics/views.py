@@ -692,7 +692,7 @@ class BackOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
         
         tracking_status = request.query_params.get('tracking_status')
         if tracking_status:
-            queryset = queryset.filter(tracking_status__iexact=tracking_status)
+            queryset = queryset.filter(status__icontains=tracking_status)
         
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
