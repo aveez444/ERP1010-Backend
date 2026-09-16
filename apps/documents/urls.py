@@ -5,19 +5,30 @@ from .views import (
     QuotationPDFView,
     ProformaPDFView,
     OrderAcknowledgementPDFView,
+    QuotationDocumentDataView,
+    ProformaDocumentDataView,
+    OrderAcknowledgementDocumentDataView,
     LetterheadView,
     CompanyDocumentListView,
     CompanyDocumentDetailView,
 )
 
 urlpatterns = [
-    # Quotation PDF
+    # Document JSON Data API for React Document Engine
+    path('quotation/<uuid:pk>/data/', QuotationDocumentDataView.as_view(), name='quotation-data'),
+    path('proforma/<uuid:pk>/data/', ProformaDocumentDataView.as_view(), name='proforma-data'),
+    path('oa/<uuid:pk>/data/', OrderAcknowledgementDocumentDataView.as_view(), name='oa-data'),
+    path('document-data/quotation/<uuid:pk>/', QuotationDocumentDataView.as_view(), name='quotation-document-data'),
+    path('document-data/proforma/<uuid:pk>/', ProformaDocumentDataView.as_view(), name='proforma-document-data'),
+    path('document-data/oa/<uuid:pk>/', OrderAcknowledgementDocumentDataView.as_view(), name='oa-document-data'),
+
+    # Quotation PDF (legacy/fallback)
     path('quotation/<uuid:pk>/pdf/', QuotationPDFView.as_view(), name='quotation-pdf'),
     
-    # Proforma PDF
+    # Proforma PDF (legacy/fallback)
     path('proforma/<uuid:pk>/pdf/', ProformaPDFView.as_view(), name='proforma-pdf'),
     
-    # OA PDF
+    # OA PDF (legacy/fallback)
     path('oa/<uuid:pk>/pdf/', OrderAcknowledgementPDFView.as_view(), name='oa-pdf'),
     
     # Letterhead config

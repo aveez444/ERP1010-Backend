@@ -1,6 +1,7 @@
 # apps/documents/views.py
 
 import base64
+import datetime
 from pathlib import Path
 
 from django.http import Http404, StreamingHttpResponse
@@ -12,6 +13,8 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
 from decimal import Decimal
+
+import fitz
 
 from apps.quotations.models import Quotation
 from apps.proforma.models import ProformaInvoice
@@ -26,8 +29,39 @@ _TUV_LOGO_PATH = Path(__file__).resolve().parent / 'assets' / 'tuv_logo.png'
 _ISO_LOGO_PATH = Path(__file__).resolve().parent / 'assets' / 'logo_iso.png'
 
 
-def _logo_data_uri() -> str:
-    """Read the bundled quotation logo and return it as a base64 data URI."""
+def _file_data_uri(file_field) -> str:
+    """Read a FileField/ImageField and return base64 Data URI."""
+    if not file_field:
+        return ''
+    try:
+        with file_field.open('rb') as fh:
+            encoded = base64.b64encode(fh.read()).decode('ascii')
+        ext = str(file_field.name).split('.')[-1].lower()
+        mime = 'image/png' if ext == 'png' else ('image/jpeg' if ext in ('jpg', 'jpeg') else 'image/png')
+        return f'data:{mime};base64,{encoded}'
+    except Exception:
+        return ''
+
+
+def _logo_data_uri(tenant=None) -> str:
+    """Read tenant uploaded logo (or bundled default) and return it as a base64 data URI."""
+    if tenant and hasattr(tenant, 'letterhead') and tenant.letterhead and getattr(tenant.letterhead, 'company_logo', None):
+        try:
+            with tenant.letterhead.company_logo.open('rb') as fh:
+                encoded = base64.b64encode(fh.read()).decode('ascii')
+            mime = 'image/png' if tenant.letterhead.company_logo.name.endswith('.png') else 'image/jpeg'
+            return f'data:{mime};base64,{encoded}'
+        except Exception:
+            pass
+    if tenant and getattr(tenant, 'logo', None):
+        try:
+            with tenant.logo.open('rb') as fh:
+                encoded = base64.b64encode(fh.read()).decode('ascii')
+            mime = 'image/png' if tenant.logo.name.endswith('.png') else 'image/jpeg'
+            return f'data:{mime};base64,{encoded}'
+        except Exception:
+            pass
+
     try:
         with _LOGO_PATH.open('rb') as fh:
             encoded = base64.b64encode(fh.read()).decode('ascii')
@@ -133,11 +167,11 @@ def _build_quotation_context(quotation: Quotation) -> dict:
     company_state = (lh and lh.company_state) or ''
 
     # ── Bank details ──────────────────────────────────────────────────────
-    bank_name = (lh and lh.bank_name) or 'Bank Of India'
-    bank_account_name = (lh and lh.bank_account_name) or 'Steam Equipments Limited'
-    bank_branch = (lh and lh.bank_branch) or 'Wanawadi Branch, Pune - 411048'
-    bank_account_number = (lh and lh.bank_account_number) or '052030150000017'
-    bank_ifsc = (lh and lh.bank_ifsc) or 'BKID0000520'
+    bank_name = (lh and lh.bank_name) or ''
+    bank_account_name = (lh and lh.bank_account_name) or ''
+    bank_branch = (lh and lh.bank_branch) or ''
+    bank_account_number = (lh and lh.bank_account_number) or ''
+    bank_ifsc = (lh and lh.bank_ifsc) or ''
     bank_micr = (lh and lh.bank_micr) or ''
 
     # ── Billing address ───────────────────────────────────────────────────
@@ -1355,4 +1389,417 @@ class CompanyDocumentDetailView(RetrieveAPIView):
             qs = qs.filter(tenant=self.request.tenant)
         elif 'x-tenant-id' in self.request.headers:
             qs = qs.filter(tenant_id=self.request.headers['x-tenant-id'])
-        return qs
+        return qs
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# JSON Document Data API Views for Frontend Document Engine
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _sanitize_val(val):
+    if val is None:
+        return None
+    if isinstance(val, Decimal):
+        return float(val)
+    if isinstance(val, (datetime.date, datetime.datetime)):
+        return val.isoformat()
+    if isinstance(val, (int, float, str, bool)):
+        return val
+    if isinstance(val, dict):
+        return {k: _sanitize_val(v) for k, v in val.items()}
+    if isinstance(val, (list, tuple, set)):
+        return [_sanitize_val(v) for v in val]
+    return str(val)
+
+
+def _serialize_quotation_payload(context: dict) -> dict:
+    q = context.get('quotation')
+    c = context.get('customer')
+    poc = context.get('customer_poc')
+    b = context.get('billing_address')
+    t = context.get('terms')
+
+    lh = None
+    if q and hasattr(q, 'tenant') and hasattr(q.tenant, 'letterhead'):
+        try:
+            lh = q.tenant.letterhead
+        except Exception:
+            lh = None
+
+    def get_state_code(gstin):
+        if gstin and len(str(gstin)) >= 2 and str(gstin)[:2].isdigit():
+            return str(gstin)[:2]
+        return ''
+
+    def get_pan(gstin, explicit_pan=None):
+        if explicit_pan:
+            return explicit_pan
+        if gstin and len(str(gstin)) >= 12 and str(gstin)[:2].isdigit():
+            return str(gstin)[2:12]
+        return ''
+
+    company_gst = context.get('company_gstin') or ''
+    cust_gst = getattr(c, 'gstin', '') if c else ''
+
+    return {
+        'company_name': _sanitize_val(context.get('company_name')),
+        'company_address': _sanitize_val(context.get('company_address')),
+        'company_city': _sanitize_val(context.get('company_city')),
+        'company_pincode': _sanitize_val(getattr(lh, 'company_pincode', '') if lh else ''),
+        'company_phone': _sanitize_val(context.get('company_phone')),
+        'company_email': _sanitize_val(context.get('company_email')),
+        'company_gstin': _sanitize_val(company_gst),
+        'company_pan': _sanitize_val(context.get('company_pan') or get_pan(company_gst)),
+        'company_state': _sanitize_val(context.get('company_state')),
+        'company_state_code': get_state_code(company_gst),
+        'bank_name': _sanitize_val(context.get('bank_name')),
+        'bank_account_name': _sanitize_val(context.get('bank_account_name')),
+        'bank_branch': _sanitize_val(context.get('bank_branch')),
+        'bank_account_number': _sanitize_val(context.get('bank_account_number')),
+        'bank_ifsc': _sanitize_val(context.get('bank_ifsc')),
+        'bank_micr': _sanitize_val(context.get('bank_micr')),
+        'accent_color': _sanitize_val(context.get('accent_color')),
+        'prepared_by': _sanitize_val(context.get('prepared_by')),
+        'logo_uri': _logo_data_uri(tenant=q.tenant if (q and hasattr(q, 'tenant')) else None),
+        'letterhead_strip_url': _file_data_uri(lh.letterhead_pdf) if (lh and lh.letterhead_pdf) else None,
+        'letterhead_pdf_url': lh.letterhead_pdf.url if (lh and lh.letterhead_pdf) else None,
+        'default_company_profile_url': lh.default_company_profile.url if (lh and lh.default_company_profile) else None,
+        'default_manufacturing_capability_url': lh.default_manufacturing_capability.url if (lh and lh.default_manufacturing_capability) else None,
+        'default_customer_references_url': lh.default_customer_references.url if (lh and lh.default_customer_references) else None,
+
+        'quotation': {
+            'id': str(q.id) if q and hasattr(q, 'id') else '',
+            'quotation_number': getattr(q, 'quotation_number', '') if q else '',
+            'created_at': _sanitize_val(getattr(q, 'created_at', None)) if q else None,
+            'valid_till_date': _sanitize_val(getattr(q, 'valid_till_date', None)) if q else None,
+            'subject': getattr(q, 'subject', '') if q else '',
+            'quotation_type': getattr(q, 'quotation_type', '') if q else '',
+            'po_number': getattr(q, 'po_number', '') if q else '',
+            'po_date': _sanitize_val(getattr(q, 'po_date', None)) if q else None,
+            'currency': getattr(q, 'currency', 'INR') if q else 'INR',
+            'scope_of_supply': _sanitize_val(getattr(q, 'scope_of_supply', [])) if q else [],
+            'scope_boundary_matrix': _sanitize_val(getattr(q, 'scope_boundary_matrix', {})) if q else {},
+            'technical_compliance': _sanitize_val(getattr(q, 'technical_compliance', [])) if q else [],
+            'exclusions_deliverables': _sanitize_val(getattr(q, 'exclusions_deliverables', {})) if q else {},
+            'warranty_matrix': _sanitize_val(getattr(q, 'warranty_matrix', {})) if q else {},
+            'recommended_spares': _sanitize_val(getattr(q, 'recommended_spares', [])) if q else [],
+            'after_sales_support': _sanitize_val(getattr(q, 'after_sales_support', {})) if q else {},
+            'proposal_index': _sanitize_val(getattr(q, 'proposal_index', {})) if q else {},
+            'covering_letter_to': getattr(q, 'covering_letter_to', '') if q else '',
+            'covering_letter_subject': getattr(q, 'covering_letter_subject', '') if q else '',
+            'covering_letter_body': getattr(q, 'covering_letter_body', '') if q else '',
+        } if q else {},
+
+        'customer': {
+            'company_name': getattr(c, 'company_name', '') if c else '',
+            'state': getattr(c, 'state', '') if c else '',
+            'gstin': cust_gst,
+            'pan': getattr(c, 'pan', '') if (c and hasattr(c, 'pan')) else get_pan(cust_gst),
+            'phone': getattr(c, 'phone', '') if (c and hasattr(c, 'phone')) else '',
+            'email': getattr(c, 'email', '') if c else '',
+            'state_code': get_state_code(cust_gst),
+        },
+
+        'customer_poc': {
+            'name': getattr(poc, 'name', '') if poc else '',
+            'designation': getattr(poc, 'designation', '') if poc else '',
+            'phone': getattr(poc, 'phone', '') if poc else '',
+            'email': getattr(poc, 'email', '') if poc else '',
+        },
+
+        'billing_address': {
+            'address_line1': getattr(b, 'address_line1', '') if b else '',
+            'address_line2': getattr(b, 'address_line2', '') if b else '',
+            'city': getattr(b, 'city', '') if b else '',
+            'state': getattr(b, 'state', '') if b else '',
+            'pincode': getattr(b, 'pincode', '') if b else '',
+        },
+
+        'line_items': _sanitize_val(context.get('line_items', [])),
+        'subtotal': _sanitize_val(getattr(q, 'total_amount', 0) if q else 0),
+        'tax_total': _sanitize_val(getattr(q, 'tax_amount', 0) if q else 0),
+        'grand_total': _sanitize_val(getattr(q, 'grand_total', 0) if q else 0),
+        'amount_in_words': _sanitize_val(context.get('amount_in_words', '')),
+        'cgst': _sanitize_val(context.get('cgst_amount', 0)),
+        'sgst': _sanitize_val(context.get('sgst_amount', 0)),
+        'igst': _sanitize_val(context.get('igst_amount', 0)),
+        'cgst_rate': _sanitize_val(context.get('cgst_rate', 0)),
+        'sgst_rate': _sanitize_val(context.get('sgst_rate', 0)),
+        'igst_rate': _sanitize_val(context.get('igst_rate', 0)),
+
+        'terms': {
+            'price_basis': getattr(t, 'price_basis', '') if t else '',
+            'packing_forwarding': getattr(t, 'packing_forwarding', '') if t else '',
+            'packing_extra_percentage': _sanitize_val(getattr(t, 'packing_extra_percentage', None)) if t else None,
+            'freight': getattr(t, 'freight', '') if t else '',
+            'insurance': getattr(t, 'insurance', '') if t else '',
+            'gst_terms': getattr(t, 'gst_terms', '') if t else '',
+            'drawing_approval': getattr(t, 'drawing_approval', '') if t else '',
+            'delivery': getattr(t, 'delivery', '') if t else '',
+            'delivery_period_weeks': getattr(t, 'delivery_period_weeks', None) if t else None,
+            'delivery_basis': getattr(t, 'delivery_basis', '') if t else '',
+            'inspection': getattr(t, 'inspection', '') if t else '',
+            'dispatch_clearance': getattr(t, 'dispatch_clearance', '') if t else '',
+            'test_certificate': getattr(t, 'test_certificate', '') if t else '',
+            'warranty': getattr(t, 'warranty', '') if t else '',
+            'payment_terms': getattr(t, 'payment_terms', '') if t else '',
+            'payment_milestones': _sanitize_val(getattr(t, 'payment_milestones', [])) if t else [],
+            'advance_percentage': _sanitize_val(getattr(t, 'advance_percentage', 0)) if t else 0,
+            'days_after_invoicing': getattr(t, 'days_after_invoicing', 0) if t else 0,
+            'technical_spec_note': getattr(t, 'technical_spec_note', '') if t else '',
+            'erection_guidelines': getattr(t, 'erection_guidelines', '') if t else '',
+            'commissioning_support': getattr(t, 'commissioning_support', '') if t else '',
+            'commissioning_visits': getattr(t, 'commissioning_visits', None) if t else None,
+            'commissioning_days': getattr(t, 'commissioning_days', None) if t else None,
+            'special_notes': _sanitize_val(getattr(t, 'special_notes', [])) if t else [],
+            'directors_indemnity_percentage': _sanitize_val(getattr(t, 'directors_indemnity_percentage', None)) if t else None,
+            'pbg_percentage': _sanitize_val(getattr(t, 'pbg_percentage', None)) if t else None,
+            'abg_format': getattr(t, 'abg_format', '') if t else '',
+            'pbg_format': getattr(t, 'pbg_format', '') if t else '',
+            'sd_format': getattr(t, 'sd_format', '') if t else '',
+            'ld_clause': getattr(t, 'ld_clause', '') if t else '',
+            'price_validity': getattr(t, 'price_validity', '') if t else '',
+            'po_cancellation': getattr(t, 'po_cancellation', '') if t else '',
+            'ordering_info': getattr(t, 'ordering_info', '') if t else '',
+            'force_majeure': getattr(t, 'force_majeure', '') if t else '',
+            'cost_over_run': getattr(t, 'cost_over_run', '') if t else '',
+            'late_delivery_charges': getattr(t, 'late_delivery_charges', '') if t else '',
+            'country_origin_material_certs': getattr(t, 'country_origin_material_certs', '') if t else '',
+            'escalation_metrics': _sanitize_val(getattr(t, 'escalation_metrics', [])) if t else [],
+            'validity': getattr(t, 'validity', '') if t else '',
+            'remarks': getattr(t, 'remarks', '') if t else '',
+        } if t else {},
+
+        'proposal_index': _sanitize_val(context.get('proposal_index', {})),
+    }
+
+
+def _serialize_proforma_payload(context: dict) -> dict:
+    p = context.get('proforma')
+    o = context.get('order')
+    c = context.get('customer')
+    b = context.get('billing_address')
+
+    return {
+        'company_name': _sanitize_val(context.get('company_name')),
+        'company_address': _sanitize_val(context.get('company_address')),
+        'company_city': _sanitize_val(context.get('company_city')),
+        'company_phone': _sanitize_val(context.get('company_phone')),
+        'company_email': _sanitize_val(context.get('company_email')),
+        'company_gstin': _sanitize_val(context.get('company_gstin')),
+        'company_pan': _sanitize_val(context.get('company_pan')),
+        'company_state': _sanitize_val(context.get('company_state')),
+        'bank_name': _sanitize_val(context.get('bank_name')),
+        'bank_account_name': _sanitize_val(context.get('bank_account_name')),
+        'bank_branch': _sanitize_val(context.get('bank_branch')),
+        'bank_account_number': _sanitize_val(context.get('bank_account_number')),
+        'bank_ifsc': _sanitize_val(context.get('bank_ifsc')),
+        'bank_micr': _sanitize_val(context.get('bank_micr')),
+        'accent_color': _sanitize_val(context.get('accent_color')),
+        'prepared_by': _sanitize_val(context.get('prepared_by')),
+        'logo_uri': _logo_data_uri(),
+
+        'proforma': {
+            'id': str(p.id) if p and hasattr(p, 'id') else '',
+            'proforma_number': getattr(p, 'proforma_number', getattr(p, 'pi_number', '')) if p else '',
+            'created_at': _sanitize_val(getattr(p, 'created_at', getattr(p, 'date', None))) if p else None,
+            'customer_po_no': getattr(p, 'customer_po_no', '') if p else '',
+            'customer_po_date': _sanitize_val(getattr(p, 'customer_po_date', None)) if p else None,
+        } if p else {},
+
+        'order': {
+            'order_number': getattr(o, 'order_number', '') if o else '',
+        } if o else {},
+
+        'customer': {
+            'company_name': getattr(c, 'company_name', '') if c else '',
+            'gstin': getattr(c, 'gstin', '') if c else '',
+            'email': getattr(c, 'email', '') if c else '',
+        },
+
+        'billing_address': {
+            'address_line1': getattr(b, 'address_line1', '') if b else '',
+            'address_line2': getattr(b, 'address_line2', '') if b else '',
+            'city': getattr(b, 'city', '') if b else '',
+            'state': getattr(b, 'state', '') if b else '',
+            'pincode': getattr(b, 'pincode', '') if b else '',
+        },
+
+        'line_items': _sanitize_val(context.get('line_items', [])),
+        'subtotal': _sanitize_val(context.get('subtotal', context.get('sub_total', 0))),
+        'tax_total': _sanitize_val(context.get('tax_total', context.get('total_tax', 0))),
+        'grand_total': _sanitize_val(context.get('grand_total', context.get('total_amount', 0))),
+        'amount_in_words': _sanitize_val(context.get('amount_in_words', '')),
+        'cgst': _sanitize_val(context.get('cgst', 0)),
+        'sgst': _sanitize_val(context.get('sgst', 0)),
+        'igst': _sanitize_val(context.get('igst', 0)),
+        'cgst_rate': _sanitize_val(context.get('cgst_rate', 0)),
+        'sgst_rate': _sanitize_val(context.get('sgst_rate', 0)),
+        'igst_rate': _sanitize_val(context.get('igst_rate', 0)),
+    }
+
+
+def _serialize_oa_payload(context: dict) -> dict:
+    oa = context.get('oa')
+    q = context.get('quotation')
+    c = context.get('customer')
+    b = context.get('billing_address')
+
+    return {
+        'company_name': _sanitize_val(context.get('company_name')),
+        'company_address': _sanitize_val(context.get('company_address')),
+        'company_city': _sanitize_val(context.get('company_city')),
+        'company_phone': _sanitize_val(context.get('company_phone')),
+        'company_email': _sanitize_val(context.get('company_email')),
+        'company_gstin': _sanitize_val(context.get('company_gstin')),
+        'company_pan': _sanitize_val(context.get('company_pan')),
+        'company_state': _sanitize_val(context.get('company_state')),
+        'bank_name': _sanitize_val(context.get('bank_name')),
+        'bank_account_name': _sanitize_val(context.get('bank_account_name')),
+        'bank_branch': _sanitize_val(context.get('bank_branch')),
+        'bank_account_number': _sanitize_val(context.get('bank_account_number')),
+        'bank_ifsc': _sanitize_val(context.get('bank_ifsc')),
+        'bank_micr': _sanitize_val(context.get('bank_micr')),
+        'accent_color': _sanitize_val(context.get('accent_color')),
+        'prepared_by': _sanitize_val(context.get('prepared_by')),
+        'logo_uri': _logo_data_uri(),
+
+        'oa': {
+            'id': str(oa.id) if oa and hasattr(oa, 'id') else '',
+            'oa_number': getattr(oa, 'oa_number', '') if oa else '',
+            'created_at': _sanitize_val(getattr(oa, 'created_at', getattr(oa, 'date', None))) if oa else None,
+            'po_number': getattr(oa, 'po_number', '') if oa else '',
+            'po_date': _sanitize_val(getattr(oa, 'po_date', None)) if oa else None,
+            'delivery_date': _sanitize_val(getattr(oa, 'delivery_date', None)) if oa else None,
+        } if oa else {},
+
+        'quotation': {
+            'quotation_number': getattr(q, 'quotation_number', '') if q else '',
+        } if q else {},
+
+        'customer': {
+            'company_name': getattr(c, 'company_name', '') if c else '',
+            'gstin': getattr(c, 'gstin', '') if c else '',
+            'email': getattr(c, 'email', '') if c else '',
+        },
+
+        'billing_address': {
+            'address_line1': getattr(b, 'address_line1', '') if b else '',
+            'address_line2': getattr(b, 'address_line2', '') if b else '',
+            'city': getattr(b, 'city', '') if b else '',
+            'state': getattr(b, 'state', '') if b else '',
+            'pincode': getattr(b, 'pincode', '') if b else '',
+        },
+
+        'line_items': _sanitize_val(context.get('line_items', [])),
+        'subtotal': _sanitize_val(context.get('subtotal', context.get('sub_total', 0))),
+        'tax_total': _sanitize_val(context.get('tax_total', context.get('total_tax', 0))),
+        'grand_total': _sanitize_val(context.get('grand_total', context.get('total_amount', 0))),
+        'amount_in_words': _sanitize_val(context.get('amount_in_words', '')),
+        'cgst': _sanitize_val(context.get('cgst', 0)),
+        'sgst': _sanitize_val(context.get('sgst', 0)),
+        'igst': _sanitize_val(context.get('igst', 0)),
+        'cgst_rate': _sanitize_val(context.get('cgst_rate', 0)),
+        'sgst_rate': _sanitize_val(context.get('sgst_rate', 0)),
+        'igst_rate': _sanitize_val(context.get('igst_rate', 0)),
+    }
+
+
+class QuotationDocumentDataView(APIView):
+    """
+    GET /api/documents/quotation/{id}/data/
+    Returns full document context data for frontend React preview & printing.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        try:
+            quotation = (
+                Quotation.objects
+                .select_related(
+                    'enquiry',
+                    'enquiry__customer',
+                    'enquiry__assigned_to',
+                    'tenant',
+                    'tenant__letterhead',
+                )
+                .prefetch_related(
+                    'line_items',
+                    'enquiry__customer__addresses',
+                )
+                .get(pk=pk, tenant=request.tenant)
+            )
+        except Quotation.DoesNotExist:
+            raise Http404
+
+        context = _build_quotation_context(quotation)
+        serialized_data = _serialize_quotation_payload(context)
+        return Response(serialized_data, status=status.HTTP_200_OK)
+
+
+class ProformaDocumentDataView(APIView):
+    """
+    GET /api/documents/proforma/{id}/data/
+    Returns full document context data for frontend React preview & printing.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        try:
+            proforma = (
+                ProformaInvoice.objects
+                .select_related(
+                    'order',
+                    'order__oa',
+                    'order__oa__quotation',
+                    'order__oa__quotation__enquiry',
+                    'order__oa__quotation__enquiry__customer',
+                    'tenant',
+                    'tenant__letterhead',
+                )
+                .prefetch_related(
+                    'line_items',
+                    'order__oa__quotation__enquiry__customer__addresses',
+                )
+                .get(pk=pk, tenant=request.tenant)
+            )
+        except ProformaInvoice.DoesNotExist:
+            raise Http404
+
+        context = _build_proforma_context(proforma)
+        serialized_data = _serialize_proforma_payload(context)
+        return Response(serialized_data, status=status.HTTP_200_OK)
+
+
+class OrderAcknowledgementDocumentDataView(APIView):
+    """
+    GET /api/documents/oa/{id}/data/
+    Returns full document context data for frontend React preview & printing.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        try:
+            oa = (
+                OrderAcknowledgement.objects
+                .select_related(
+                    'quotation',
+                    'quotation__enquiry',
+                    'quotation__enquiry__customer',
+                    'tenant',
+                    'tenant__letterhead',
+                )
+                .prefetch_related(
+                    'line_items',
+                    'quotation__enquiry__customer__addresses',
+                )
+                .get(pk=pk, tenant=request.tenant)
+            )
+        except OrderAcknowledgement.DoesNotExist:
+            raise Http404
+
+        context = _build_oa_context(oa)
+        serialized_data = _serialize_oa_payload(context)
+        return Response(serialized_data, status=status.HTTP_200_OK)
+
+
