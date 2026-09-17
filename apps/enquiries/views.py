@@ -25,6 +25,7 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
     queryset = Enquiry.objects.select_related('customer', 'assigned_to', 'created_by')
     serializer_class = EnquirySerializer
     permission_classes = [IsAuthenticated]
+    pagination_class = None
 
     def _get_tenant_user(self):
         return TenantUser.objects.filter(

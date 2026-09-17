@@ -19,6 +19,7 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
     queryset = Quotation.objects.all()
     serializer_class = QuotationSerializer
     permission_classes = [IsAuthenticated]
+    pagination_class = None
 
     def get_queryset(self):
         queryset = super().get_queryset()
