@@ -295,6 +295,44 @@ class PurchaseOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         return Response(PurchaseOrderSerializer(po, context={'request': request}).data)
 
+    @action(detail=True, methods=['post'], url_path='pay-advance')
+    def pay_advance(self, request, pk=None):
+        """
+        Dispatches a PO advance payment (e.g. 20% PO Advance) to the Vendor.
+        Generates a PAYMENT (F5) voucher in Finance.
+        """
+        po = self.get_object()
+        bank_ledger_id = request.data.get('bank_ledger_id')
+        advance_amount = request.data.get('advance_amount') or po.advance_amount
+        payment_mode = request.data.get('payment_mode', 'NEFT')
+        reference_number = request.data.get('reference_number', '')
+
+        if not bank_ledger_id:
+            raise ValidationError({"detail": "Select a Bank / Cash Ledger for payment."})
+
+        if not advance_amount or float(advance_amount) <= 0:
+            raise ValidationError({"detail": "Advance amount must be greater than zero."})
+
+        from apps.finance.services import create_po_advance_payment
+        voucher = create_po_advance_payment(
+            po=po,
+            bank_ledger_id=bank_ledger_id,
+            advance_amount=advance_amount,
+            payment_mode=payment_mode,
+            reference_number=reference_number,
+            user=request.user,
+        )
+
+        po.advance_amount = float(advance_amount)
+        po.save(update_fields=['advance_amount'])
+
+        return Response({
+            'message': f'Advance payment voucher {voucher.voucher_number or "submitted"} created successfully.',
+            'voucher_id': voucher.id,
+            'voucher_number': voucher.voucher_number,
+            'advance_amount': po.advance_amount,
+        })
+
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None):
         _require_manager(request)
