@@ -98,6 +98,8 @@ class MRPRun(TenantModelMixin):
         ]
     
     def save(self, *args, **kwargs):
+        if not self.tenant_id and self.project_id:
+            self.tenant = self.project.tenant
         if not self.run_number:
             # Format: MRP-PRJ-2026-0001-001
             if self.project and self.project.project_number:

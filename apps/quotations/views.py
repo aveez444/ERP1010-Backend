@@ -16,9 +16,10 @@ from django.core.files.base import ContentFile
 
 class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
 
-    queryset = Quotation.objects.all()
+    queryset = Quotation.objects.all().order_by('-created_at')
     serializer_class = QuotationSerializer
     permission_classes = [IsAuthenticated]
+    pagination_class = None
 
     def get_queryset(self):
         queryset = super().get_queryset()

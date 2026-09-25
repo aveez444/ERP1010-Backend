@@ -4,7 +4,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -40,6 +40,20 @@ def _require_manager(request):
         raise PermissionDenied("Only managers can perform this action.")
 
 
+def _filter_by_status(qs, params, field_name='status'):
+    status_list = params.getlist(field_name)
+    if status_list:
+        statuses = []
+        for s in status_list:
+            for item in s.split(','):
+                cleaned = item.strip().upper()
+                if cleaned:
+                    statuses.append(cleaned)
+        if statuses:
+            return qs.filter(**{f'{field_name}__in': statuses})
+    return qs
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Purchase Indent (MRN)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -54,17 +68,17 @@ class PurchaseIndentViewSet(ModelPermissionMixin, TenantModelViewSet):
     def get_queryset(self):
         qs = PurchaseIndent.objects.filter(
             tenant=self.request.tenant
-        ).select_related('raised_by', 'approved_by').prefetch_related('items__item')
+        ).select_related('raised_by', 'approved_by', 'project').prefetch_related('items__item')
 
         params = self.request.query_params
         tu = _get_tenant_user(self.request)
 
-        # Employees only see their own indents
+        # Employees see indents they raised, or any indent submitted/approved for procurement
         if tu and tu.role == 'employee':
-            qs = qs.filter(raised_by=self.request.user)
+            from django.db.models import Q
+            qs = qs.filter(Q(raised_by=self.request.user) | Q(status__in=['SUBMITTED', 'APPROVED', 'FULFILLED']))
 
-        if params.get('status'):
-            qs = qs.filter(status=params['status'].upper())
+        qs = _filter_by_status(qs, params, 'status')
         if params.get('indent_type'):
             qs = qs.filter(indent_type=params['indent_type'].upper())
         if params.get('department'):
@@ -119,8 +133,7 @@ class RFQViewSet(ModelPermissionMixin, TenantModelViewSet):
         ).select_related('created_by', 'indent').prefetch_related(
             'items__item', 'rfq_vendors__vendor'
         )
-        if self.request.query_params.get('status'):
-            qs = qs.filter(status=self.request.query_params['status'].upper())
+        qs = _filter_by_status(qs, self.request.query_params, 'status')
         return qs.order_by('-created_at')
 
     @action(detail=True, methods=['post'])
@@ -183,8 +196,7 @@ class VendorQuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         if self.request.query_params.get('rfq'):
             qs = qs.filter(rfq__id=self.request.query_params['rfq'])
-        if self.request.query_params.get('status'):
-            qs = qs.filter(status=self.request.query_params['status'].upper())
+        qs = _filter_by_status(qs, self.request.query_params, 'status')
 
         return qs.order_by('-created_at')
 
@@ -247,8 +259,7 @@ class PurchaseOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
                          ).prefetch_related('items__item')
 
         params = self.request.query_params
-        if params.get('status'):
-            qs = qs.filter(status=params['status'].upper())
+        qs = _filter_by_status(qs, params, 'status')
         if params.get('vendor'):
             qs = qs.filter(vendor__id=params['vendor'])
 
@@ -346,7 +357,7 @@ class PurchaseOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
 class GRNViewSet(ModelPermissionMixin, TenantModelViewSet):
     serializer_class   = GRNSerializer
     permission_classes = [IsAuthenticated]
-    parser_classes     = [MultiPartParser, FormParser]
+    parser_classes     = [MultiPartParser, FormParser, JSONParser]
 
     def get_queryset(self):
         qs = GRN.objects.filter(
@@ -355,8 +366,7 @@ class GRNViewSet(ModelPermissionMixin, TenantModelViewSet):
                          ).prefetch_related('items__item', 'items__po_item')
 
         params = self.request.query_params
-        if params.get('status'):
-            qs = qs.filter(status=params['status'].upper())
+        qs = _filter_by_status(qs, params, 'status')
         if params.get('vendor'):
             qs = qs.filter(vendor__id=params['vendor'])
         if params.get('po'):
@@ -394,7 +404,7 @@ class GRNViewSet(ModelPermissionMixin, TenantModelViewSet):
 class VendorInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
     serializer_class   = VendorInvoiceSerializer
     permission_classes = [IsAuthenticated]
-    parser_classes     = [MultiPartParser, FormParser]
+    parser_classes     = [MultiPartParser, FormParser, JSONParser]
 
     def get_queryset(self):
         qs = VendorInvoice.objects.filter(
@@ -402,10 +412,8 @@ class VendorInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
         ).select_related('vendor', 'po', 'grn', 'approved_by')
 
         params = self.request.query_params
-        if params.get('match_status'):
-            qs = qs.filter(match_status=params['match_status'].upper())
-        if params.get('payment_status'):
-            qs = qs.filter(payment_status=params['payment_status'].upper())
+        qs = _filter_by_status(qs, params, 'match_status')
+        qs = _filter_by_status(qs, params, 'payment_status')
         if params.get('vendor'):
             qs = qs.filter(vendor__id=params['vendor'])
 

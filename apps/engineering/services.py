@@ -350,7 +350,11 @@ def accept_package(package, accepted_by, notes=''):
     )
 
     project.active_package = package
-    project.save(update_fields=['active_package'])
+    if package.source_bom:
+        project.bom = package.source_bom
+        project.save(update_fields=['active_package', 'bom'])
+    else:
+        project.save(update_fields=['active_package'])
 
     create_material_requirements_from_package(package)
 
