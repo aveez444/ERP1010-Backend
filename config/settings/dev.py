@@ -8,7 +8,7 @@ ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'global_erp_db',
+        'NAME': 'apocorp_test_db',
         'USER': 'postgres',
         'PASSWORD': '1',
         'HOST': 'localhost',
@@ -17,4 +17,4 @@ DATABASES = {
 }
 
 CORS_ALLOW_ALL_ORIGINS = True
-X_FRAME_OPTIONS = 'ALLOWALL'
+X_FRAME_OPTIONS = 'ALLOWALL'

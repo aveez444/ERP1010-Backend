@@ -1,0 +1,934 @@
+# apps/field_service/serializers.py
+
+"""
+Serializers for Field Service Module in ApoCorp ERP.
+
+Follows ApoCorp multi-tenant patterns:
+- Explicit field definitions with ModelSerializer
+- Flat IDs for write payloads, nested representations for read queries
+- Dynamic computation of engineer cost rates, contract entitlement, visit costs,
+  and profitability analysis
+- Atomic nested transactions for ServiceVisit (instruments, spares, photos)
+"""
+
+from decimal import Decimal
+from django.contrib.auth.models import User
+from django.db import transaction
+from rest_framework import serializers
+
+from .models import (
+    EngineerProfile, ServiceContract, ServiceTicket,
+    ServiceVisit, ServiceVisitInstrument, ServiceVisitSpare,
+    ServiceDocument, ServiceVisitPhoto,
+)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Helper Serializer: User Summary
+# ─────────────────────────────────────────────────────────────────────────────
+
+class UserSummarySerializer(serializers.ModelSerializer):
+    """Lightweight read-only representation for user assignments and creators."""
+
+    full_name = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = User
+        fields = ['id', 'username', 'first_name', 'last_name', 'email', 'full_name']
+        read_only_fields = fields
+
+    def get_full_name(self, obj):
+        return obj.get_full_name() or obj.username
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. EngineerProfileSerializer
+# ─────────────────────────────────────────────────────────────────────────────
+
+class EngineerProfileSerializer(serializers.ModelSerializer):
+    """
+    Serializer for EngineerProfile including user info, region allocation,
+    skill tiers, dynamic cost rates, and workload metrics.
+    """
+
+    user = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.all(),
+        required=False,
+    )
+    user_detail = UserSummarySerializer(source='user', read_only=True)
+    username = serializers.CharField(source='user.username', read_only=True)
+    first_name = serializers.CharField(source='user.first_name', read_only=True)
+    last_name = serializers.CharField(source='user.last_name', read_only=True)
+    email = serializers.CharField(source='user.email', read_only=True)
+    full_name = serializers.SerializerMethodField(read_only=True)
+
+    effective_daily_rate = serializers.DecimalField(
+        max_digits=12, decimal_places=2, read_only=True
+    )
+    active_ticket_count = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = EngineerProfile
+        fields = [
+            'id',
+            'tenant',
+            'user',
+            'user_detail',
+            'username',
+            'first_name',
+            'last_name',
+            'email',
+            'full_name',
+            'employee_code',
+            'primary_region',
+            'secondary_regions',
+            'skill_level',
+            'base_daily_rate',
+            'region_allowance',
+            'hourly_overtime_rate',
+            'effective_daily_rate',
+            'skills',
+            'phone',
+            'is_active_field_engineer',
+            'active_ticket_count',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'tenant',
+            'employee_code',
+            'effective_daily_rate',
+            'active_ticket_count',
+            'created_at',
+            'updated_at',
+        ]
+
+    def get_full_name(self, obj):
+        if obj.user:
+            return obj.user.get_full_name() or obj.user.username
+        return ''
+
+    def get_active_ticket_count(self, obj):
+        """Returns annotated count from viewset queryset, falling back to query."""
+        if hasattr(obj, 'active_ticket_count'):
+            return obj.active_ticket_count
+        if hasattr(obj, 'user') and obj.user:
+            return obj.user.assigned_tickets.filter(
+                status__in=['ASSIGNED', 'IN_PROGRESS']
+            ).count()
+        return 0
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. ServiceContractSerializer (Detail)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceContractSerializer(serializers.ModelSerializer):
+    """
+    Full detail serializer for ServiceContract, including full entitlement,
+    order/customer linkages, instruments covered, and SAC code.
+    """
+
+    customer_name = serializers.CharField(source='customer.company_name', read_only=True)
+    customer_code = serializers.CharField(source='customer.customer_code', read_only=True)
+    order_number = serializers.CharField(source='order.order_number', read_only=True)
+    service_type_display = serializers.CharField(source='get_service_type_display', read_only=True)
+    billing_unit_display = serializers.CharField(source='get_billing_unit_display', read_only=True)
+    billing_frequency_display = serializers.CharField(source='get_billing_frequency_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+
+    remaining_man_days = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    is_overrun = serializers.BooleanField(read_only=True)
+    is_expired = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = ServiceContract
+        fields = [
+            'id',
+            'tenant',
+            'contract_number',
+            'order',
+            'order_number',
+            'oa_line_item',
+            'customer',
+            'customer_name',
+            'customer_code',
+            'service_type',
+            'service_type_display',
+            'billing_unit',
+            'billing_unit_display',
+            'billing_frequency',
+            'billing_frequency_display',
+            'total_man_days_sold',
+            'man_days_consumed',
+            'remaining_man_days',
+            'is_overrun',
+            'is_expired',
+            'contract_value',
+            'start_date',
+            'end_date',
+            'region',
+            'instruments_covered',
+            'sac_code',
+            'status',
+            'status_display',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'tenant',
+            'contract_number',
+            'remaining_man_days',
+            'is_overrun',
+            'is_expired',
+            'created_at',
+            'updated_at',
+        ]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3. ServiceContractListSerializer (List)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceContractListSerializer(serializers.ModelSerializer):
+    """Lighter version of ServiceContract serializer for list views."""
+
+    customer_name = serializers.CharField(source='customer.company_name', read_only=True)
+    customer_code = serializers.CharField(source='customer.customer_code', read_only=True)
+    order_number = serializers.CharField(source='order.order_number', read_only=True)
+    service_type_display = serializers.CharField(source='get_service_type_display', read_only=True)
+    billing_unit_display = serializers.CharField(source='get_billing_unit_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+
+    remaining_man_days = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    is_overrun = serializers.BooleanField(read_only=True)
+    is_expired = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = ServiceContract
+        fields = [
+            'id',
+            'contract_number',
+            'order',
+            'order_number',
+            'customer',
+            'customer_name',
+            'customer_code',
+            'service_type',
+            'service_type_display',
+            'billing_unit',
+            'billing_unit_display',
+            'total_man_days_sold',
+            'man_days_consumed',
+            'remaining_man_days',
+            'contract_value',
+            'region',
+            'status',
+            'status_display',
+            'start_date',
+            'end_date',
+            'is_overrun',
+            'is_expired',
+            'created_at',
+        ]
+        read_only_fields = fields
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4. ServiceTicketSerializer (Detail / CRUD)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceTicketSerializer(serializers.ModelSerializer):
+    """
+    Full CRUD serializer for ServiceTicket with customer details,
+    primary and secondary engineer assignments, contract linkage, and SLA monitoring.
+    """
+
+    customer_name = serializers.CharField(source='customer.company_name', read_only=True)
+    customer_code = serializers.CharField(source='customer.customer_code', read_only=True)
+    contract_number = serializers.CharField(
+        source='service_contract.contract_number', read_only=True, allow_null=True
+    )
+
+    assigned_engineer_name = serializers.SerializerMethodField(read_only=True)
+    assigned_engineer_detail = UserSummarySerializer(source='assigned_engineer', read_only=True)
+
+    secondary_engineers = serializers.PrimaryKeyRelatedField(
+        many=True, queryset=User.objects.all(), required=False
+    )
+    secondary_engineers_detail = UserSummarySerializer(
+        source='secondary_engineers', many=True, read_only=True
+    )
+
+    created_by_name = serializers.SerializerMethodField(read_only=True)
+    is_sla_breached = serializers.BooleanField(read_only=True)
+    ticket_type_display = serializers.CharField(source='get_ticket_type_display', read_only=True)
+    priority_display = serializers.CharField(source='get_priority_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+
+    class Meta:
+        model = ServiceTicket
+        fields = [
+            'id',
+            'tenant',
+            'ticket_number',
+            'service_contract',
+            'contract_number',
+            'customer',
+            'customer_name',
+            'customer_code',
+            'site_location',
+            'region',
+            'intake_channel',
+            'ticket_type',
+            'ticket_type_display',
+            'priority',
+            'priority_display',
+            'sla_deadline',
+            'is_sla_breached',
+            'assigned_engineer',
+            'assigned_engineer_name',
+            'assigned_engineer_detail',
+            'secondary_engineers',
+            'secondary_engineers_detail',
+            'problem_description',
+            'remote_support_notes',
+            'resolution_summary',
+            'status',
+            'status_display',
+            'created_by',
+            'created_by_name',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'tenant',
+            'ticket_number',
+            'is_sla_breached',
+            'created_by',
+            'created_at',
+            'updated_at',
+        ]
+
+    def get_assigned_engineer_name(self, obj):
+        if obj.assigned_engineer:
+            return obj.assigned_engineer.get_full_name() or obj.assigned_engineer.username
+        return None
+
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            return obj.created_by.get_full_name() or obj.created_by.username
+        return None
+
+    def create(self, validated_data):
+        request = self.context.get('request')
+        if request and request.user and not validated_data.get('created_by'):
+            validated_data['created_by'] = request.user
+        return super().create(validated_data)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5. ServiceTicketListSerializer (List)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceTicketListSerializer(serializers.ModelSerializer):
+    """Lighter version of ServiceTicket serializer for fast list views."""
+
+    customer_name = serializers.CharField(source='customer.company_name', read_only=True)
+    customer_code = serializers.CharField(source='customer.customer_code', read_only=True)
+    contract_number = serializers.CharField(
+        source='service_contract.contract_number', read_only=True, allow_null=True
+    )
+    assigned_engineer_name = serializers.SerializerMethodField(read_only=True)
+    ticket_type_display = serializers.CharField(source='get_ticket_type_display', read_only=True)
+    priority_display = serializers.CharField(source='get_priority_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    is_sla_breached = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = ServiceTicket
+        fields = [
+            'id',
+            'ticket_number',
+            'service_contract',
+            'contract_number',
+            'customer',
+            'customer_name',
+            'customer_code',
+            'site_location',
+            'region',
+            'intake_channel',
+            'ticket_type',
+            'ticket_type_display',
+            'priority',
+            'priority_display',
+            'sla_deadline',
+            'is_sla_breached',
+            'assigned_engineer',
+            'assigned_engineer_name',
+            'status',
+            'status_display',
+            'created_at',
+        ]
+        read_only_fields = fields
+
+    def get_assigned_engineer_name(self, obj):
+        if obj.assigned_engineer:
+            return obj.assigned_engineer.get_full_name() or obj.assigned_engineer.username
+        return None
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 6. ServiceVisitInstrumentSerializer (Nested under ServiceVisit)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceVisitInstrumentSerializer(serializers.ModelSerializer):
+    """
+    Serializer for instruments/analyzers serviced or calibrated during a visit.
+    Supports calibration status, test readings, and remarks.
+    """
+
+    id = serializers.UUIDField(required=False)
+    visit = serializers.PrimaryKeyRelatedField(
+        queryset=ServiceVisit.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    calibration_status_display = serializers.CharField(
+        source='get_calibration_status_display', read_only=True
+    )
+
+    class Meta:
+        model = ServiceVisitInstrument
+        fields = [
+            'id',
+            'visit',
+            'instrument_tag',
+            'analyzer_type',
+            'serial_number',
+            'calibration_status',
+            'calibration_status_display',
+            'test_readings',
+            'remarks',
+        ]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 7. ServiceVisitSpareSerializer (Nested under ServiceVisit)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceVisitSpareSerializer(serializers.ModelSerializer):
+    """
+    Serializer for spare parts consumed during a visit.
+    billing_mode is strictly REQUIRED (no default - engineer must explicitly choose).
+    """
+
+    id = serializers.UUIDField(required=False)
+    visit = serializers.PrimaryKeyRelatedField(
+        queryset=ServiceVisit.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    product_name = serializers.CharField(source='product.name', read_only=True, default=None)
+    billing_mode = serializers.ChoiceField(
+        choices=ServiceVisitSpare.BILLING_MODE_CHOICES,
+        required=True,
+        allow_blank=False,
+        error_messages={
+            'required': 'Billing mode is required. Engineer must explicitly select either "INCLUDED_IN_CONTRACT" or "BILLABLE_EXTRA".',
+            'invalid_choice': 'Invalid billing mode selected. Must be "INCLUDED_IN_CONTRACT" or "BILLABLE_EXTRA".',
+        }
+    )
+    billing_mode_display = serializers.CharField(
+        source='get_billing_mode_display', read_only=True
+    )
+    line_cost = serializers.SerializerMethodField(read_only=True)
+    line_sell = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = ServiceVisitSpare
+        fields = [
+            'id',
+            'visit',
+            'product',
+            'product_name',
+            'part_no',
+            'description',
+            'quantity',
+            'unit_cost_price',
+            'unit_sell_price',
+            'billing_mode',
+            'billing_mode_display',
+            'line_cost',
+            'line_sell',
+            'back_order_item',
+        ]
+
+    def get_line_cost(self, obj):
+        qty = obj.quantity or Decimal('0')
+        cost = obj.unit_cost_price or Decimal('0')
+        return round(float(qty) * float(cost), 2)
+
+    def get_line_sell(self, obj):
+        qty = obj.quantity or Decimal('0')
+        sell = obj.unit_sell_price or Decimal('0')
+        return round(float(qty) * float(sell), 2)
+
+    def validate(self, attrs):
+        billing_mode = attrs.get('billing_mode') or getattr(self.instance, 'billing_mode', None)
+        if not billing_mode:
+            raise serializers.ValidationError({
+                'billing_mode': 'Billing mode is required. Engineer must explicitly select either "INCLUDED_IN_CONTRACT" or "BILLABLE_EXTRA".'
+            })
+        return attrs
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 8. ServiceVisitPhotoSerializer (File Upload for Site Photos)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceVisitPhotoSerializer(serializers.ModelSerializer):
+    """Serializer for photo uploads captured by field engineers on-site."""
+
+    id = serializers.UUIDField(required=False)
+    visit = serializers.PrimaryKeyRelatedField(
+        queryset=ServiceVisit.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    image_url = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = ServiceVisitPhoto
+        fields = [
+            'id',
+            'visit',
+            'image',
+            'image_url',
+            'caption',
+            'uploaded_at',
+        ]
+        read_only_fields = ['uploaded_at']
+
+    def get_image_url(self, obj):
+        request = self.context.get('request')
+        if obj.image:
+            if request:
+                return request.build_absolute_uri(obj.image.url)
+            return obj.image.url
+        return None
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 9. ServiceVisitSerializer (Detail + Nested Writable)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceVisitSerializer(serializers.ModelSerializer):
+    """
+    Full detail serializer for ServiceVisit, supporting nested creation and updates
+    for instruments, consumed spares, and site photos. Computes overall visit cost.
+    """
+
+    ticket_number = serializers.CharField(source='ticket.ticket_number', read_only=True)
+    customer_name = serializers.CharField(source='ticket.customer.company_name', read_only=True)
+    contract_number = serializers.CharField(
+        source='service_contract.contract_number', read_only=True, allow_null=True
+    )
+
+    engineer = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.all(), required=False, allow_null=True
+    )
+    engineer_name = serializers.SerializerMethodField(read_only=True)
+    engineer_detail = UserSummarySerializer(source='engineer', read_only=True)
+    approved_by_name = serializers.SerializerMethodField(read_only=True)
+
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    customer_signature_url = serializers.SerializerMethodField(read_only=True)
+    visit_cost = serializers.SerializerMethodField(read_only=True)
+
+    # Nested child serializers
+    instruments = ServiceVisitInstrumentSerializer(many=True, required=False)
+    spares_consumed = ServiceVisitSpareSerializer(many=True, required=False)
+    photos = ServiceVisitPhotoSerializer(many=True, required=False)
+
+    class Meta:
+        model = ServiceVisit
+        fields = [
+            'id',
+            'tenant',
+            'visit_number',
+            'ticket',
+            'ticket_number',
+            'service_contract',
+            'contract_number',
+            'customer_name',
+            'engineer',
+            'engineer_name',
+            'engineer_detail',
+            'check_in_time',
+            'check_out_time',
+            'check_in_location',
+            'work_performed',
+            'technical_findings',
+            'man_days_consumed',
+            'travel_hours',
+            'travel_cost',
+            'other_expenses',
+            'status',
+            'status_display',
+            'approved_by',
+            'approved_by_name',
+            'approved_at',
+            'rejection_reason',
+            'customer_signature',
+            'customer_signature_url',
+            'customer_poc_name',
+            'customer_rating',
+            'customer_feedback',
+            'visit_cost',
+            'instruments',
+            'spares_consumed',
+            'photos',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'tenant',
+            'visit_number',
+            'service_contract',
+            'visit_cost',
+            'approved_by',
+            'approved_at',
+            'created_at',
+            'updated_at',
+        ]
+
+    def get_engineer_name(self, obj):
+        if obj.engineer:
+            return obj.engineer.get_full_name() or obj.engineer.username
+        return None
+
+    def get_approved_by_name(self, obj):
+        if obj.approved_by:
+            return obj.approved_by.get_full_name() or obj.approved_by.username
+        return None
+
+    def get_customer_signature_url(self, obj):
+        request = self.context.get('request')
+        if obj.customer_signature:
+            if request:
+                return request.build_absolute_uri(obj.customer_signature.url)
+            return obj.customer_signature.url
+        return None
+
+    def get_visit_cost(self, obj):
+        try:
+            return round(float(obj.visit_cost), 2)
+        except Exception:
+            return 0.00
+
+    @transaction.atomic
+    def create(self, validated_data):
+        instruments_data = validated_data.pop('instruments', [])
+        spares_data = validated_data.pop('spares_consumed', [])
+        photos_data = validated_data.pop('photos', [])
+
+        # Default engineer to requesting user if not explicitly passed
+        request = self.context.get('request')
+        if request and request.user and not validated_data.get('engineer'):
+            validated_data['engineer'] = request.user
+
+        visit = ServiceVisit.objects.create(**validated_data)
+
+        # Create nested instruments
+        for inst_data in instruments_data:
+            inst_data.pop('visit', None)
+            inst_data.pop('id', None)
+            ServiceVisitInstrument.objects.create(visit=visit, **inst_data)
+
+        # Create nested spares
+        for spare_data in spares_data:
+            spare_data.pop('visit', None)
+            spare_data.pop('id', None)
+            ServiceVisitSpare.objects.create(visit=visit, **spare_data)
+
+        # Create nested photos if provided
+        for photo_data in photos_data:
+            photo_data.pop('visit', None)
+            photo_data.pop('id', None)
+            ServiceVisitPhoto.objects.create(visit=visit, **photo_data)
+
+        return visit
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        instruments_data = validated_data.pop('instruments', None)
+        spares_data = validated_data.pop('spares_consumed', None)
+        photos_data = validated_data.pop('photos', None)
+
+        # Update visit fields
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+
+        # Handle nested instruments
+        if instruments_data is not None:
+            existing_instruments = {str(item.id): item for item in instance.instruments.all()}
+            kept_instrument_ids = set()
+
+            for inst_data in instruments_data:
+                inst_id = str(inst_data.get('id', ''))
+                if inst_id and inst_id in existing_instruments:
+                    inst_obj = existing_instruments[inst_id]
+                    for k, v in inst_data.items():
+                        if k not in ('id', 'visit'):
+                            setattr(inst_obj, k, v)
+                    inst_obj.save()
+                    kept_instrument_ids.add(inst_id)
+                else:
+                    inst_data_clean = {k: v for k, v in inst_data.items() if k not in ('id', 'visit')}
+                    new_inst = ServiceVisitInstrument.objects.create(visit=instance, **inst_data_clean)
+                    kept_instrument_ids.add(str(new_inst.id))
+
+            instance.instruments.exclude(id__in=kept_instrument_ids).delete()
+
+        # Handle nested spares
+        if spares_data is not None:
+            existing_spares = {str(item.id): item for item in instance.spares_consumed.all()}
+            kept_spare_ids = set()
+
+            for spare_data in spares_data:
+                spare_id = str(spare_data.get('id', ''))
+                if spare_id and spare_id in existing_spares:
+                    spare_obj = existing_spares[spare_id]
+                    for k, v in spare_data.items():
+                        if k not in ('id', 'visit'):
+                            setattr(spare_obj, k, v)
+                    spare_obj.save()
+                    kept_spare_ids.add(spare_id)
+                else:
+                    spare_data_clean = {k: v for k, v in spare_data.items() if k not in ('id', 'visit')}
+                    new_spare = ServiceVisitSpare.objects.create(visit=instance, **spare_data_clean)
+                    kept_spare_ids.add(str(new_spare.id))
+
+            instance.spares_consumed.exclude(id__in=kept_spare_ids).delete()
+
+        # Handle nested photos
+        if photos_data is not None:
+            for photo_data in photos_data:
+                photo_id = str(photo_data.get('id', ''))
+                if not photo_id:
+                    photo_data_clean = {k: v for k, v in photo_data.items() if k not in ('id', 'visit')}
+                    ServiceVisitPhoto.objects.create(visit=instance, **photo_data_clean)
+
+        return instance
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 10. ServiceVisitListSerializer (List)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceVisitListSerializer(serializers.ModelSerializer):
+    """Lighter version of ServiceVisit serializer for list views."""
+
+    ticket_number = serializers.CharField(source='ticket.ticket_number', read_only=True)
+    customer_name = serializers.CharField(source='ticket.customer.company_name', read_only=True)
+    contract_number = serializers.CharField(
+        source='service_contract.contract_number', read_only=True, allow_null=True
+    )
+    engineer_name = serializers.SerializerMethodField(read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    visit_cost = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = ServiceVisit
+        fields = [
+            'id',
+            'visit_number',
+            'ticket',
+            'ticket_number',
+            'customer_name',
+            'service_contract',
+            'contract_number',
+            'engineer',
+            'engineer_name',
+            'check_in_time',
+            'check_out_time',
+            'man_days_consumed',
+            'travel_hours',
+            'travel_cost',
+            'status',
+            'status_display',
+            'customer_rating',
+            'visit_cost',
+            'created_at',
+        ]
+        read_only_fields = fields
+
+    def get_engineer_name(self, obj):
+        if obj.engineer:
+            return obj.engineer.get_full_name() or obj.engineer.username
+        return None
+
+    def get_visit_cost(self, obj):
+        try:
+            return round(float(obj.visit_cost), 2)
+        except Exception:
+            return 0.00
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 11. ServiceDocumentSerializer (Documentation Control Module)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceDocumentSerializer(serializers.ModelSerializer):
+    """
+    Serializer for service documents attached to tickets, visits, or contracts.
+    Supports file uploads, revisions, and metadata control.
+    """
+
+    ticket_number = serializers.CharField(
+        source='ticket.ticket_number', read_only=True, allow_null=True
+    )
+    visit_number = serializers.CharField(
+        source='visit.visit_number', read_only=True, allow_null=True
+    )
+    contract_number = serializers.CharField(
+        source='contract.contract_number', read_only=True, allow_null=True
+    )
+    doc_type_display = serializers.CharField(
+        source='get_doc_type_display', read_only=True
+    )
+    uploaded_by_name = serializers.SerializerMethodField(read_only=True)
+    file_url = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = ServiceDocument
+        fields = [
+            'id',
+            'tenant',
+            'ticket',
+            'ticket_number',
+            'visit',
+            'visit_number',
+            'contract',
+            'contract_number',
+            'doc_type',
+            'doc_type_display',
+            'doc_number',
+            'title',
+            'revision',
+            'file',
+            'file_url',
+            'is_customer_accessible',
+            'uploaded_by',
+            'uploaded_by_name',
+            'created_at',
+        ]
+        read_only_fields = [
+            'id',
+            'tenant',
+            'doc_number',
+            'uploaded_by',
+            'created_at',
+        ]
+
+    def get_uploaded_by_name(self, obj):
+        if obj.uploaded_by:
+            return obj.uploaded_by.get_full_name() or obj.uploaded_by.username
+        return None
+
+    def get_file_url(self, obj):
+        request = self.context.get('request')
+        if obj.file:
+            if request:
+                return request.build_absolute_uri(obj.file.url)
+            return obj.file.url
+        return None
+
+    def validate(self, attrs):
+        ticket = attrs.get('ticket') or getattr(self.instance, 'ticket', None)
+        visit = attrs.get('visit') or getattr(self.instance, 'visit', None)
+        contract = attrs.get('contract') or getattr(self.instance, 'contract', None)
+        if not (ticket or visit or contract):
+            raise serializers.ValidationError(
+                "A service document must be associated with at least one parent: ticket, visit, or contract."
+            )
+        return attrs
+
+    def create(self, validated_data):
+        request = self.context.get('request')
+        if request and request.user and not validated_data.get('uploaded_by'):
+            validated_data['uploaded_by'] = request.user
+        return super().create(validated_data)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 12. ProfitabilityReportSerializer (Read-only Profitability View)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ProfitabilityReportSerializer(serializers.Serializer):
+    """
+    Read-only serializer for service contract profitability analysis.
+    Supports either pre-aggregated query dictionaries or ServiceContract model instances.
+    """
+
+    contract_id = serializers.UUIDField(read_only=True, required=False)
+    contract_number = serializers.CharField(read_only=True)
+    customer_name = serializers.CharField(read_only=True)
+    service_type = serializers.CharField(read_only=True)
+    contract_value = serializers.DecimalField(max_digits=15, decimal_places=2, read_only=True)
+    total_cost = serializers.DecimalField(max_digits=15, decimal_places=2, read_only=True)
+    gross_profit = serializers.DecimalField(max_digits=15, decimal_places=2, read_only=True)
+    margin_percent = serializers.DecimalField(max_digits=6, decimal_places=2, read_only=True)
+    total_visits = serializers.IntegerField(read_only=True)
+    man_days_sold = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    man_days_consumed = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    is_overrun = serializers.BooleanField(read_only=True)
+
+    def to_representation(self, instance):
+        if isinstance(instance, dict):
+            return super().to_representation(instance)
+
+        # Handle ServiceContract model instance
+        contract_value = float(instance.contract_value or 0)
+        total_cost = getattr(instance, 'total_cost', None)
+        if total_cost is None:
+            if hasattr(instance, 'visits'):
+                total_cost = sum(float(v.visit_cost) for v in instance.visits.all())
+            else:
+                total_cost = 0.0
+        else:
+            total_cost = float(total_cost)
+
+        gross_profit = contract_value - total_cost
+        margin_percent = (gross_profit / contract_value * 100.0) if contract_value > 0 else 0.0
+
+        total_visits = getattr(
+            instance, 'total_visits',
+            instance.visits.count() if hasattr(instance, 'visits') else 0
+        )
+
+        customer_name = ''
+        if hasattr(instance, 'customer') and instance.customer:
+            customer_name = getattr(instance.customer, 'company_name', '')
+
+        data = {
+            'contract_id': instance.id,
+            'contract_number': instance.contract_number,
+            'customer_name': customer_name,
+            'service_type': instance.service_type,
+            'contract_value': Decimal(str(round(contract_value, 2))),
+            'total_cost': Decimal(str(round(total_cost, 2))),
+            'gross_profit': Decimal(str(round(gross_profit, 2))),
+            'margin_percent': Decimal(str(round(margin_percent, 2))),
+            'total_visits': total_visits,
+            'man_days_sold': instance.total_man_days_sold,
+            'man_days_consumed': instance.man_days_consumed,
+            'is_overrun': instance.is_overrun,
+        }
+        return super().to_representation(data)

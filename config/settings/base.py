@@ -65,6 +65,8 @@ INSTALLED_APPS = [
     'apps.engineering',
     'apps.mrp',
     'apps.production',
+    'apps.finance',
+    'apps.field_service',
 
     'storages',
 ]
@@ -108,14 +110,13 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'global_erp_db',
+        'NAME': 'apocorp_test_db',
         'USER': 'postgres',
         'PASSWORD': '1',
         'HOST': 'localhost',
         'PORT': '5432',
     }
 }
-
 # Password validation
 # https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
 
@@ -169,7 +170,7 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'DEFAULT_PAGINATION_CLASS': 'core.pagination.CustomPageNumberPagination',
     'PAGE_SIZE': 20,  # Default page size
 }
 
