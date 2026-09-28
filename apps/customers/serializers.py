@@ -62,7 +62,7 @@ class CustomerDropdownSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Customer
-        fields = ("id", "customer_code", "company_name", "email", "telephone_primary")
+        fields = ("id", "customer_code", "company_name", "email", "telephone_primary", "region", "city")
 
 
 class CustomerSerializer(serializers.ModelSerializer):
