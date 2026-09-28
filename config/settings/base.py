@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     'apps.mrp',
     'apps.production',
     'apps.finance',
+    'apps.field_service',
 
     'storages',
 ]
@@ -109,14 +110,13 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'global_erp_db',
+        'NAME': 'apocorp_test_db',
         'USER': 'postgres',
         'PASSWORD': '1',
         'HOST': 'localhost',
         'PORT': '5432',
     }
 }
-
 # Password validation
 # https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
 

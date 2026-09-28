@@ -307,6 +307,25 @@ class BackOrder(TenantModelMixin):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    # ── Field Service Integration — MRO Spares purpose tracking ──
+    PURPOSE_CHOICES = [
+        ('PRODUCT_DISPATCH', 'Product Dispatch'),
+        ('SERVICE_SPARES', 'Service Spares / Consumables'),
+    ]
+    purpose = models.CharField(
+        max_length=30, choices=PURPOSE_CHOICES, default='PRODUCT_DISPATCH'
+    )
+    linked_ticket = models.ForeignKey(
+        'field_service.ServiceTicket', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='back_orders',
+        help_text='Linked service ticket when purpose is SERVICE_SPARES'
+    )
+    linked_contract = models.ForeignKey(
+        'field_service.ServiceContract', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='back_orders',
+        help_text='Linked service contract when purpose is SERVICE_SPARES'
+    )
+
     def save(self, *args, **kwargs):
         if not self.back_order_number:
             with transaction.atomic():
