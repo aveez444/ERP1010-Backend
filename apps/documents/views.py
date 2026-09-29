@@ -244,11 +244,21 @@ def _build_quotation_context(quotation: Quotation) -> dict:
 
     # ── Prepared by ───────────────────────────────────────────────────────
     prepared_by = ''
-    if enquiry.assigned_to:
-        prepared_by = (
-            enquiry.assigned_to.get_full_name()
-            or enquiry.assigned_to.username
+    assigned_user = (enquiry.assigned_to if enquiry else None) or (enquiry.created_by if enquiry else None)
+    if assigned_user:
+        full = f"{assigned_user.first_name or ''} {assigned_user.last_name or ''}".strip()
+        prepared_by = full or assigned_user.username
+
+    # Dynamically ensure quotation covering_letter_body displays current prepared_by name
+    covering_body = quotation.covering_letter_body or ''
+    if covering_body and prepared_by:
+        import re
+        covering_body = re.sub(
+            r'(Name:\s*)([^\r\n]+)',
+            rf'\g<1>{prepared_by}',
+            covering_body
         )
+        quotation.covering_letter_body = covering_body
 
     # ── Proposal Index Config ─────────────────────────────────────────────
     idx = quotation.proposal_index or {}
@@ -446,11 +456,10 @@ def _build_proforma_context(proforma: ProformaInvoice) -> dict:
 
     # ── Prepared by ───────────────────────────────────────────────────────────
     prepared_by = ''
-    if enquiry and enquiry.assigned_to:
-        prepared_by = (
-            enquiry.assigned_to.get_full_name()
-            or enquiry.assigned_to.username
-        )
+    assigned_user = (enquiry.assigned_to if enquiry else None) or (enquiry.created_by if enquiry else None)
+    if assigned_user:
+        full = f"{assigned_user.first_name or ''} {assigned_user.last_name or ''}".strip()
+        prepared_by = full or assigned_user.username
 
     # ── Date formatter ────────────────────────────────────────────────────────
     def fmt_date(d):
@@ -940,11 +949,10 @@ def _build_oa_context(oa: OrderAcknowledgement) -> dict:
 
     # ── Prepared by ───────────────────────────────────────────────────────────
     prepared_by = ''
-    if enquiry and enquiry.assigned_to:
-        prepared_by = (
-            enquiry.assigned_to.get_full_name()
-            or enquiry.assigned_to.username
-        )
+    assigned_user = (enquiry.assigned_to if enquiry else None) or (enquiry.created_by if enquiry else None)
+    if assigned_user:
+        full = f"{assigned_user.first_name or ''} {assigned_user.last_name or ''}".strip()
+        prepared_by = full or assigned_user.username
 
     # ── Date formatter ────────────────────────────────────────────────────────
     def fmt_date(d):

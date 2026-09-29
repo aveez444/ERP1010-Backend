@@ -131,7 +131,7 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
     enquiry_prospective_value = serializers.DecimalField(source='enquiry.prospective_value', max_digits=15, decimal_places=2, read_only=True, default=None)
     enquiry_currency = serializers.CharField(source='enquiry.currency', read_only=True, default='INR')
     enquiry_region = serializers.CharField(source='enquiry.region', read_only=True, default='')
-    enquiry_created_by = serializers.CharField(source='enquiry.created_by.username', read_only=True, default='')
+    enquiry_created_by = serializers.SerializerMethodField()
     enquiry_created_at = serializers.DateTimeField(source='enquiry.created_at', read_only=True)
 
     enquiry_poc_name = serializers.CharField(source='enquiry.poc_name', read_only=True, default='')
@@ -174,14 +174,23 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
     def get_assigned_to_name(self, obj):
         user = obj.enquiry.assigned_to if obj.enquiry else None
         if user:
-            return user.get_full_name() or user.username
+            full = f"{user.first_name or ''} {user.last_name or ''}".strip()
+            return full or user.username
         return None
 
     def get_regional_manager_name(self, obj):
         user = obj.enquiry.regional_manager if obj.enquiry else None
         if user:
-            return user.get_full_name() or user.username
+            full = f"{user.first_name or ''} {user.last_name or ''}".strip()
+            return full or user.username
         return None
+
+    def get_enquiry_created_by(self, obj):
+        user = obj.enquiry.created_by if obj.enquiry else None
+        if user:
+            full = f"{user.first_name or ''} {user.last_name or ''}".strip()
+            return full or user.username
+        return ''
 
     def validate(self, attrs):
 

@@ -99,17 +99,20 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
 
     def get_regional_manager_name(self, obj):
         if obj.regional_manager:
-            return obj.regional_manager.get_full_name() or obj.regional_manager.username
+            full = f"{obj.regional_manager.first_name or ''} {obj.regional_manager.last_name or ''}".strip()
+            return full or obj.regional_manager.username
         return None
     
     def get_assigned_to_name(self, obj):
         if obj.assigned_to:
-            return obj.assigned_to.get_full_name() or obj.assigned_to.username
+            full = f"{obj.assigned_to.first_name or ''} {obj.assigned_to.last_name or ''}".strip()
+            return full or obj.assigned_to.username
         return None
     
     def get_created_by_name(self, obj):
         if obj.created_by:
-            return obj.created_by.get_full_name() or obj.created_by.username
+            full = f"{obj.created_by.first_name or ''} {obj.created_by.last_name or ''}".strip()
+            return full or obj.created_by.username
         return None
     
     def get_revisions(self, obj):
