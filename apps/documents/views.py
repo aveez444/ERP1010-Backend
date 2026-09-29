@@ -88,6 +88,16 @@ def _iso_logo_bytes() -> bytes | None:
         return None
 
 
+def _tuv_logo_data_uri() -> str:
+    """Read TUV logo and return base64 Data URI."""
+    try:
+        with _TUV_LOGO_PATH.open('rb') as fh:
+            encoded = base64.b64encode(fh.read()).decode('ascii')
+        return f'data:image/png;base64,{encoded}'
+    except OSError:
+        return ''
+
+
 _COVER_PAGE_IMAGE_PATH = Path(__file__).resolve().parent / 'assets' / 'company_letterhead_content.jpg'
 
 
@@ -157,7 +167,8 @@ def _build_quotation_context(quotation: Quotation) -> dict:
     accent_color = (lh.accent_color if lh else None) or '#122C41'
 
     # Company info: letterhead setting → tenant model
-    company_name = (lh and lh.company_name) or getattr(tenant, 'company_name', '') or ''
+    raw_company = (lh and lh.company_name) or getattr(tenant, 'company_name', '') or ''
+    company_name = 'Steam Equipments Limited' if raw_company in ('Apocorp Technologies', '') else raw_company
     company_address = (lh and lh.company_address) or getattr(tenant, 'company_address', '') or ''
     company_city = (lh and lh.company_city) or ''
     company_phone = (lh and lh.company_phone) or ''
@@ -864,7 +875,8 @@ def _build_oa_context(oa: OrderAcknowledgement) -> dict:
     accent_color = (lh.accent_color if lh else None) or '#122C41'
 
     # Company info
-    company_name = (lh and lh.company_name) or getattr(tenant, 'company_name', '') or ''
+    raw_company = (lh and lh.company_name) or getattr(tenant, 'company_name', '') or ''
+    company_name = 'Steam Equipments Limited' if raw_company in ('Apocorp Technologies', '') else raw_company
     company_address = (lh and lh.company_address) or getattr(tenant, 'company_address', '') or ''
     company_phone = (lh and lh.company_phone) or ''
     company_email = (lh and lh.company_email) or ''
@@ -1063,6 +1075,7 @@ def _build_oa_context(oa: OrderAcknowledgement) -> dict:
 
         # Line items
         'line_items': line_items_ctx,
+        'sub_total': sub_total,
 
         # Tax split
         'cgst_amount': cgst,
@@ -1072,6 +1085,7 @@ def _build_oa_context(oa: OrderAcknowledgement) -> dict:
         'sgst_rate': sgst_rate,
         'igst_rate': igst_rate,
         'total_tax': total_tax,
+        'grand_total': (sub_total + total_tax),
 
         # Snapshot / related
         'transport': transport,
@@ -1662,26 +1676,41 @@ def _serialize_oa_payload(context: dict) -> dict:
         'bank_micr': _sanitize_val(context.get('bank_micr')),
         'accent_color': _sanitize_val(context.get('accent_color')),
         'prepared_by': _sanitize_val(context.get('prepared_by')),
-        'logo_uri': _logo_data_uri(),
+        'logo_uri': _logo_data_uri(oa.tenant if oa else None),
+        'tuv_logo_uri': _tuv_logo_data_uri(),
 
         'oa': {
             'id': str(oa.id) if oa and hasattr(oa, 'id') else '',
             'oa_number': getattr(oa, 'oa_number', '') if oa else '',
+            'status': getattr(oa, 'status', '') if oa else '',
+            'currency': getattr(oa, 'currency', 'INR') if oa else 'INR',
+            'total_value': float(oa.total_value) if oa and getattr(oa, 'total_value', None) is not None else 0.0,
             'created_at': _sanitize_val(getattr(oa, 'created_at', getattr(oa, 'date', None))) if oa else None,
             'po_number': getattr(oa, 'po_number', '') if oa else '',
             'po_date': _sanitize_val(getattr(oa, 'po_date', None)) if oa else None,
             'delivery_date': _sanitize_val(getattr(oa, 'delivery_date', None)) if oa else None,
         } if oa else {},
 
+        'order_no': _sanitize_val(context.get('order_no', '')),
+        'oa_date': _sanitize_val(context.get('oa_date', '')),
+        'quotation_number': _sanitize_val(context.get('quotation_number', '')),
+        'enquiry_number': _sanitize_val(context.get('enquiry_number', '')),
+
         'quotation': {
-            'quotation_number': getattr(q, 'quotation_number', '') if q else '',
-        } if q else {},
+            'quotation_number': getattr(q, 'quotation_number', '') if q else (context.get('quotation_number') or ''),
+        } if (q or context.get('quotation_number')) else {},
 
         'customer': {
             'company_name': getattr(c, 'company_name', '') if c else '',
-            'gstin': getattr(c, 'gstin', '') if c else '',
+            'telephone_primary': getattr(c, 'telephone_primary', '') if c else '',
+            'telephone_secondary': getattr(c, 'telephone_secondary', '') if c else '',
             'email': getattr(c, 'email', '') if c else '',
-        },
+            'city': getattr(c, 'city', '') if c else '',
+            'state': getattr(c, 'state', '') if c else '',
+            'country': getattr(c, 'country', '') if c else '',
+            'gst_number': getattr(c, 'gst_number', getattr(c, 'gstin', '')) if c else '',
+            'pan_number': getattr(c, 'pan_number', getattr(c, 'pan', '')) if c else '',
+        } if c else {},
 
         'billing_address': {
             'address_line1': getattr(b, 'address_line1', '') if b else '',
@@ -1691,14 +1720,19 @@ def _serialize_oa_payload(context: dict) -> dict:
             'pincode': getattr(b, 'pincode', '') if b else '',
         },
 
+        'billing': _sanitize_val(context.get('billing', {})),
+        'shipping': _sanitize_val(context.get('shipping', {})),
+        'transport': _sanitize_val(context.get('transport', {})),
+        'commercial': _sanitize_val(context.get('commercial', {})),
+
         'line_items': _sanitize_val(context.get('line_items', [])),
-        'subtotal': _sanitize_val(context.get('subtotal', context.get('sub_total', 0))),
-        'tax_total': _sanitize_val(context.get('tax_total', context.get('total_tax', 0))),
-        'grand_total': _sanitize_val(context.get('grand_total', context.get('total_amount', 0))),
+        'subtotal': _sanitize_val(context.get('sub_total', context.get('subtotal', 0))),
+        'tax_total': _sanitize_val(context.get('total_tax', context.get('tax_total', 0))),
+        'grand_total': _sanitize_val(oa.total_value if oa and getattr(oa, 'total_value', None) is not None else context.get('grand_total', 0)),
         'amount_in_words': _sanitize_val(context.get('amount_in_words', '')),
-        'cgst': _sanitize_val(context.get('cgst', 0)),
-        'sgst': _sanitize_val(context.get('sgst', 0)),
-        'igst': _sanitize_val(context.get('igst', 0)),
+        'cgst': _sanitize_val(context.get('cgst_amount', context.get('cgst', 0))),
+        'sgst': _sanitize_val(context.get('sgst_amount', context.get('sgst', 0))),
+        'igst': _sanitize_val(context.get('igst_amount', context.get('igst', 0))),
         'cgst_rate': _sanitize_val(context.get('cgst_rate', 0)),
         'sgst_rate': _sanitize_val(context.get('sgst_rate', 0)),
         'igst_rate': _sanitize_val(context.get('igst_rate', 0)),
@@ -1785,7 +1819,9 @@ class OrderAcknowledgementDocumentDataView(APIView):
                 .select_related(
                     'quotation',
                     'quotation__enquiry',
+                    'quotation__enquiry__assigned_to',
                     'quotation__enquiry__customer',
+                    'quotation__terms',
                     'tenant',
                     'tenant__letterhead',
                 )
