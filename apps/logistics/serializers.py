@@ -12,6 +12,7 @@ from .models import (
     DeliveryChallan,
     BackOrder,
     BackOrderLineItem,
+    ShortSupplyItem,
 )
 from apps.orders.models import OALineItem
 from .einvoice_models import EInvoiceRecord
@@ -129,15 +130,56 @@ class BackOrderLineItemSerializer(serializers.ModelSerializer):
         return data
 
 # ─────────────────────────────────────────────────────────────────────────────
-# BackOrder Serializer
+# ShortSupplyItem Serializer
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Replace the existing BackOrderSerializer with this enhanced version
+class ShortSupplyItemSerializer(serializers.ModelSerializer):
+    back_order_number = serializers.CharField(source='back_order.back_order_number', read_only=True)
+    customer_name = serializers.SerializerMethodField()
+    order_number = serializers.CharField(source='back_order.order.order_number', read_only=True)
+    fulfilled_by_number = serializers.CharField(
+        source='fulfilled_by_backorder.back_order_number',
+        read_only=True,
+        allow_null=True
+    )
+    resolved_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ShortSupplyItem
+        fields = [
+            'id', 'tenant', 'short_supply_number', 'back_order', 'back_order_number',
+            'order_number', 'customer_name', 'oa_line_item',
+            'item_name', 'description', 'short_quantity', 'unit',
+            'expected_fulfillment_date', 'status',
+            'fulfilled_by_backorder', 'fulfilled_by_number',
+            'resolved_at', 'resolved_by', 'resolved_by_name',
+            'notes', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ('tenant', 'short_supply_number', 'created_at', 'updated_at')
+
+    def get_customer_name(self, obj):
+        try:
+            return obj.back_order.order.oa.quotation.enquiry.customer.company_name
+        except Exception:
+            return ''
+
+    def get_resolved_by_name(self, obj):
+        if obj.resolved_by:
+            full_name = f"{obj.resolved_by.first_name} {obj.resolved_by.last_name}".strip()
+            return full_name or obj.resolved_by.username
+        return ''
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BackOrder Serializer
+# ─────────────────────────────────────────────────────────────────────────────
 
 class BackOrderSerializer(serializers.ModelSerializer):
     """Main BackOrder serializer with nested line items and full context"""
     
     line_items = BackOrderLineItemSerializer(many=True, required=False)
+    short_supplies = ShortSupplyItemSerializer(many=True, read_only=True)
+    linked_open_sites = serializers.SerializerMethodField()
     
     # Read-only display fields from Order and OA
     order_number = serializers.CharField(source='order.order_number', read_only=True)
@@ -300,10 +342,29 @@ class BackOrderSerializer(serializers.ModelSerializer):
             return 'NOT_INVOICED'
     
     def get_created_by_name(self, obj):
-        """Get created by user name"""
-        # BackOrder model doesn't have created_by field
-        # You may need to add this field to the model
+        """Get created by user full name or username"""
+        if obj.created_by:
+            full_name = f"{obj.created_by.first_name} {obj.created_by.last_name}".strip()
+            return full_name or obj.created_by.username
         return ''
+
+    def get_linked_open_sites(self, obj):
+        """Get linked open sites summary"""
+        try:
+            sites = obj.linked_open_sites.all()
+            return [
+                {
+                    'id': str(s.id),
+                    'site_number': s.site_number,
+                    'site_name': s.site_name,
+                    'site_city': s.site_city,
+                    'status': s.status,
+                    'linked_ticket_number': s.linked_ticket.ticket_number if s.linked_ticket else None,
+                }
+                for s in sites
+            ]
+        except Exception:
+            return []
     
     def get_invoices(self, obj):
         """Get invoices linked to this backorder"""
@@ -317,10 +378,8 @@ class BackOrderSerializer(serializers.ModelSerializer):
             pass
         return []
     
-    # In apps/logistics/serializers.py
-
     def create(self, validated_data):
-        """Create BackOrder with line items with validation"""
+        """Create BackOrder with line items, short supplies, and open site tracking"""
         line_items_data = validated_data.pop('line_items', [])
         
         if not line_items_data:
@@ -330,7 +389,18 @@ class BackOrderSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         if request and hasattr(request, 'tenant'):
             validated_data['tenant'] = request.tenant
+        if request and request.user and not validated_data.get('created_by'):
+            validated_data['created_by'] = request.user
         
+        # Extract extra payload data for short supply and open site tracking
+        initial_data = getattr(self, 'initial_data', {})
+        short_supplies_data = initial_data.get('short_supplies') or validated_data.pop('short_supplies', [])
+        site_details = initial_data.get('site_details', {})
+        fulfilling_ids = initial_data.get('fulfilling_short_supply_ids', [])
+        requires_site_visit = initial_data.get('requires_site_visit')
+        if requires_site_visit is not None:
+            validated_data['requires_site_visit'] = bool(requires_site_visit)
+
         # CRITICAL: Ensure order is a UUID string or instance
         from apps.orders.models import Order
         
@@ -345,7 +415,6 @@ class BackOrderSerializer(serializers.ModelSerializer):
         # Validate each line item quantity doesn't exceed available
         from decimal import Decimal
         
-        # NEW: First, enrich line items with OALineItem data
         enriched_line_items = []
         for item_data in line_items_data:
             oa_line = item_data.get('oa_line_item')
@@ -358,9 +427,7 @@ class BackOrderSerializer(serializers.ModelSerializer):
             if isinstance(qty, (int, float)):
                 qty = Decimal(str(qty))
             
-            # CRITICAL: Auto-populate fields from OALineItem if not provided
-            # This ensures tax_percent, tax_group_code, unit_price, etc. are set
-            
+            # Auto-populate fields from OALineItem if not provided
             if 'unit_price' not in item_data or not item_data['unit_price']:
                 item_data['unit_price'] = oa_line.unit_price
             
@@ -411,15 +478,163 @@ class BackOrderSerializer(serializers.ModelSerializer):
         
         # Create line items with enriched data
         for item_data in enriched_line_items:
-            # Ensure quantity is properly set as Decimal
             if 'quantity_dispatching' in item_data:
                 qty = item_data['quantity_dispatching']
                 if isinstance(qty, (int, float)):
                     item_data['quantity_dispatching'] = Decimal(str(qty))
             
             BackOrderLineItem.objects.create(back_order=back_order, **item_data)
+
+        # 1. Process short supplies if provided
+        if short_supplies_data and isinstance(short_supplies_data, list):
+            from apps.orders.models import OALineItem
+            for ss in short_supplies_data:
+                oa_line_item_id = ss.get('oa_line_item') or ss.get('oa_line_item_id')
+                oa_line = None
+                if oa_line_item_id:
+                    oa_line = OALineItem.objects.filter(id=oa_line_item_id).first()
+                item_name = ss.get('item_name') or (oa_line.description if oa_line else 'Short Supply Item')
+                qty = ss.get('short_quantity', 1)
+                try:
+                    qty = Decimal(str(qty))
+                except Exception:
+                    qty = Decimal('1')
+                ShortSupplyItem.objects.create(
+                    tenant=back_order.tenant,
+                    back_order=back_order,
+                    oa_line_item=oa_line,
+                    item_name=item_name,
+                    description=ss.get('description', ''),
+                    short_quantity=qty,
+                    unit=ss.get('unit', oa_line.unit if oa_line else 'NOS'),
+                    expected_fulfillment_date=ss.get('expected_fulfillment_date') or None,
+                    notes=ss.get('notes', ''),
+                    status='PENDING'
+                )
+
+        # 2. Process fulfilling existing short supplies if IDs provided
+        if fulfilling_ids and isinstance(fulfilling_ids, list):
+            ShortSupplyItem.objects.filter(
+                id__in=fulfilling_ids,
+                tenant=back_order.tenant
+            ).update(
+                status='FULFILLED',
+                fulfilled_by_backorder=back_order,
+                resolved_at=timezone.now(),
+                resolved_by=request.user if request and request.user else None
+            )
+
+        # 3. Process Open Site tracking if requires_site_visit is True
+        if back_order.requires_site_visit:
+            self._handle_open_site_rollup(back_order, site_details, request)
         
         return back_order
+
+    def _handle_open_site_rollup(self, back_order, site_details, request):
+        """Roll up multiple dispatches for the same customer/site into OpenSite"""
+        from apps.field_service.models import OpenSite
+        order = back_order.order
+        customer = None
+        try:
+            customer = order.oa.quotation.enquiry.customer
+        except Exception:
+            pass
+
+        if not customer:
+            return
+
+        shipping_snapshot = (order.oa.shipping_snapshot or {}) if hasattr(order, 'oa') and order.oa else {}
+        site_address = (
+            site_details.get('site_address') or 
+            shipping_snapshot.get('address_line') or 
+            getattr(customer, 'address', '') or 
+            'Client Site Location'
+        )
+        site_city = (
+            site_details.get('site_city') or 
+            shipping_snapshot.get('city') or 
+            getattr(customer, 'city', '') or 
+            ''
+        )
+        region = (
+            site_details.get('region') or 
+            getattr(customer, 'region', 'WEST')
+        )
+        contact_person = (
+            site_details.get('contact_person') or 
+            shipping_snapshot.get('contact_name') or 
+            getattr(customer, 'contact_person', '') or 
+            ''
+        )
+        contact_phone = (
+            site_details.get('contact_phone') or 
+            shipping_snapshot.get('contact_number') or 
+            getattr(customer, 'phone', '') or 
+            ''
+        )
+        contact_email = (
+            site_details.get('contact_email') or 
+            shipping_snapshot.get('contact_email') or 
+            getattr(customer, 'email', '') or 
+            ''
+        )
+
+        # Collect line items summary from this dispatch
+        new_items = []
+        for line in back_order.line_items.all():
+            new_items.append({
+                'back_order_number': back_order.back_order_number,
+                'description': line.description or line.customer_part_no or 'Product Item',
+                'quantity': float(line.quantity_dispatching),
+                'unit': line.unit or 'NOS',
+                'dispatch_date': str(back_order.expected_dispatch_date or timezone.localdate())
+            })
+
+        # Match active OpenSite for this customer & tenant
+        active_site = (
+            OpenSite.objects.filter(
+                tenant=back_order.tenant,
+                customer=customer,
+                order=order,
+                status__in=['OPEN', 'TICKET_RAISED']
+            ).first()
+        )
+
+        if not active_site and site_address:
+            active_site = OpenSite.objects.filter(
+                tenant=back_order.tenant,
+                customer=customer,
+                status__in=['OPEN', 'TICKET_RAISED']
+            ).first()
+
+        if active_site:
+            active_site.dispatches.add(back_order)
+            existing_summary = list(active_site.products_summary or [])
+            active_site.products_summary = existing_summary + new_items
+            if site_details.get('target_visit_date'):
+                active_site.target_visit_date = site_details['target_visit_date']
+            if site_details.get('notes'):
+                active_site.notes = f"{active_site.notes}\n{site_details['notes']}".strip()
+            active_site.save()
+        else:
+            site = OpenSite.objects.create(
+                tenant=back_order.tenant,
+                customer=customer,
+                site_name=site_details.get('site_name') or f"{customer.company_name} Site",
+                site_address=site_address,
+                site_city=site_city,
+                region=region,
+                order=order,
+                primary_back_order=back_order,
+                products_summary=new_items,
+                contact_person=contact_person,
+                contact_phone=contact_phone,
+                contact_email=contact_email,
+                target_visit_date=site_details.get('target_visit_date') or None,
+                notes=site_details.get('notes', ''),
+                created_by=request.user if request and request.user else None
+            )
+            site.dispatches.add(back_order)
     
     def update(self, instance, validated_data):
         """Only allow updates when PENDING"""

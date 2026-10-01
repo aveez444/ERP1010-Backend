@@ -1,10 +1,11 @@
 # apps/field_service/views.py
 
+from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from django.db import transaction
 from django.db.models import Sum, Count, Q, F, DecimalField, Value
 from django.db.models.functions import Coalesce
@@ -18,7 +19,10 @@ from apps.accounts.models import TenantUser
 from .models import (
     EngineerProfile, ServiceContract, ServiceTicket,
     ServiceVisit, ServiceVisitInstrument, ServiceVisitSpare,
-    ServiceDocument, ServiceVisitPhoto,
+    ServiceDocument, ServiceVisitPhoto, OpenSite,
+    ServiceRequirement, ServiceEnquiry,
+    ServiceQuotation, ServiceQuotationLineItem,
+    ServiceOA, ServiceOALineItem,
 )
 from .serializers import (
     EngineerProfileSerializer,
@@ -26,7 +30,10 @@ from .serializers import (
     ServiceTicketSerializer, ServiceTicketListSerializer,
     ServiceVisitSerializer, ServiceVisitListSerializer,
     ServiceDocumentSerializer, ServiceVisitPhotoSerializer,
-    ProfitabilityReportSerializer,
+    ProfitabilityReportSerializer, OpenSiteSerializer,
+    ServiceRequirementSerializer, ServiceEnquirySerializer,
+    ServiceQuotationSerializer, ServiceQuotationLineItemSerializer,
+    ServiceOASerializer, ServiceOALineItemSerializer,
 )
 
 
@@ -560,11 +567,8 @@ class ServiceVisitViewSet(ModelPermissionMixin, TenantModelViewSet):
         visit.rejection_reason = ''
         visit.save(update_fields=['status', 'approved_by', 'approved_at', 'rejection_reason', 'updated_at'])
 
-        # Update contract entitlement consumption
-        if visit.service_contract:
-            contract = ServiceContract.objects.select_for_update().get(id=visit.service_contract_id)
-            contract.man_days_consumed = (contract.man_days_consumed or Decimal('0')) + (visit.man_days_consumed or Decimal('0'))
-            contract.save()
+        # Contract entitlement consumption and EXHAUSTED status transition are handled
+        # atomically by the post_save signal update_contract_on_visit_approval.
 
         serializer = ServiceVisitSerializer(visit, context={'request': request})
         return Response({
@@ -691,7 +695,132 @@ class ServiceVisitPhotoViewSet(ModelPermissionMixin, TenantModelViewSet):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 7. ProfitabilityReportView / ProfitabilityReportViewSet
+# 7. OpenSiteViewSet (Installation / Commissioning Sites Tracking)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class OpenSiteViewSet(ModelPermissionMixin, TenantModelViewSet):
+    """
+    ViewSet for managing Open Sites (field installation/commissioning tracking).
+    Managers can view rolled-up dispatches and raise ServiceTickets directly.
+    """
+    queryset = OpenSite.objects.all()
+    serializer_class = OpenSiteSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = super().get_queryset().select_related(
+            'customer',
+            'order',
+            'primary_back_order',
+            'linked_ticket',
+            'created_by',
+        ).prefetch_related('dispatches')
+
+        status_param = self.request.query_params.get('status')
+        if status_param:
+            queryset = queryset.filter(status__iexact=status_param)
+
+        region = self.request.query_params.get('region')
+        if region:
+            queryset = queryset.filter(region__iexact=region)
+
+        customer_id = self.request.query_params.get('customer')
+        if customer_id:
+            queryset = queryset.filter(customer_id=customer_id)
+
+        order_id = self.request.query_params.get('order')
+        if order_id:
+            queryset = queryset.filter(order_id=order_id)
+
+        search = self.request.query_params.get('search')
+        if search:
+            queryset = queryset.filter(
+                Q(site_number__icontains=search) |
+                Q(site_name__icontains=search) |
+                Q(site_city__icontains=search) |
+                Q(site_address__icontains=search) |
+                Q(customer__company_name__icontains=search)
+            )
+
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(
+            tenant=self.request.tenant,
+            created_by=self.request.user
+        )
+
+    @action(detail=True, methods=['post'], url_path='raise-ticket')
+    def raise_ticket(self, request, pk=None):
+        """
+        Transition an OpenSite to TICKET_RAISED by creating a linked ServiceTicket.
+        Payload may provide:
+          - ticket_type (default INSTALLATION)
+          - priority (default MEDIUM)
+          - assigned_engineer (user id)
+          - problem_description
+          - sla_deadline
+        """
+        site = self.get_object()
+
+        if site.status == 'CLOSED':
+            raise ValidationError("Cannot raise a ticket for an already closed site.")
+
+        ticket_type = request.data.get('ticket_type', 'INSTALLATION')
+        priority = request.data.get('priority', 'MEDIUM')
+        assigned_engineer_id = request.data.get('assigned_engineer') or request.data.get('assigned_engineer_id')
+        problem_description = request.data.get(
+            'problem_description',
+            f"On-site installation and commissioning for site {site.site_number} ({site.customer.company_name})."
+        )
+        sla_deadline = request.data.get('sla_deadline')
+
+        with transaction.atomic():
+            ticket = ServiceTicket.objects.create(
+                tenant=request.tenant,
+                customer=site.customer,
+                site_location=site.site_address,
+                region=site.region,
+                ticket_type=ticket_type,
+                priority=priority,
+                intake_channel='INTERNAL',
+                problem_description=problem_description,
+                assigned_engineer_id=assigned_engineer_id if assigned_engineer_id else None,
+                status='ASSIGNED' if assigned_engineer_id else 'UNASSIGNED',
+                sla_deadline=sla_deadline,
+                open_site=site,
+                created_by=request.user
+            )
+
+            site.linked_ticket = ticket
+            site.status = 'TICKET_RAISED'
+            site.save(update_fields=['linked_ticket', 'status', 'updated_at'])
+
+        ticket_data = ServiceTicketSerializer(ticket, context={'request': request}).data
+        site_data = OpenSiteSerializer(site, context={'request': request}).data
+
+        return Response({
+            'message': f"Service Ticket {ticket.ticket_number} created successfully.",
+            'ticket': ticket_data,
+            'open_site': site_data
+        }, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='close')
+    def close_site(self, request, pk=None):
+        """Mark OpenSite as closed."""
+        site = self.get_object()
+        site.status = 'CLOSED'
+        site.closed_at = timezone.now()
+        notes = request.data.get('notes')
+        if notes:
+            site.notes = f"{site.notes}\n{notes}".strip() if site.notes else notes
+        site.save(update_fields=['status', 'closed_at', 'notes', 'updated_at'])
+
+        return Response(OpenSiteSerializer(site, context={'request': request}).data)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 8. ProfitabilityReportView / ProfitabilityReportViewSet
 # ─────────────────────────────────────────────────────────────────────────────
 
 class ProfitabilityReportViewSet(ModelPermissionMixin, TenantModelViewSet):
@@ -719,6 +848,538 @@ class ProfitabilityReportViewSet(ModelPermissionMixin, TenantModelViewSet):
         )
         data = serialize_profitability_report(report_items, request)
         return Response(data)
+
+
+# Alias for flexible routing / imports
+ProfitabilityReportView = ProfitabilityReportViewSet
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 13. ServiceRequirementViewSet
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceRequirementViewSet(ModelPermissionMixin, TenantModelViewSet):
+    queryset = ServiceRequirement.objects.all().select_related(
+        'visit', 'ticket', 'ticket__customer', 'product', 'created_by', 'decided_by', 'created_service_enquiry'
+    )
+    serializer_class = ServiceRequirementSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        visit_id = self.request.query_params.get('visit')
+        if visit_id:
+            qs = qs.filter(visit_id=visit_id)
+        ticket_id = self.request.query_params.get('ticket')
+        if ticket_id:
+            qs = qs.filter(ticket_id=ticket_id)
+        status_param = self.request.query_params.get('status')
+        if status_param:
+            qs = qs.filter(status=status_param)
+        urgency = self.request.query_params.get('urgency')
+        if urgency:
+            qs = qs.filter(urgency=urgency)
+        return qs
+
+    @action(detail=True, methods=['post'], url_path='decide')
+    @transaction.atomic
+    def decide(self, request, pk=None):
+        """
+        Manager review for on-site requirement:
+          - APPROVE_FREE: Covered under warranty/AMC -> routes to dispatch
+          - APPROVE_BILLABLE: Auto-creates a ServiceEnquiry linked to this requirement & visit
+          - REJECT: Denies with reason
+          - INFO_REQUESTED: Asks engineer for more details
+        """
+        _require_manager_role(request, "review and decide on field service requirements")
+        req = self.get_object()
+
+        decision = request.data.get('decision', '').strip().upper()
+        valid_decisions = ('APPROVE_FREE', 'APPROVE_BILLABLE', 'REJECT', 'INFO_REQUESTED')
+        if decision not in valid_decisions:
+            raise ValidationError({
+                'decision': f"Invalid decision '{decision}'. Choose from: {', '.join(valid_decisions)}."
+            })
+
+        notes = request.data.get('manager_notes', '').strip()
+        req.manager_decision = decision
+        req.manager_notes = notes
+        req.decided_by = request.user
+        req.decided_at = timezone.now()
+
+        if decision == 'APPROVE_FREE':
+            req.status = 'APPROVED_FREE'
+            req.save()
+            return Response({
+                "message": f"Requirement {req.requirement_number} approved as free supply under warranty/contract.",
+                "requirement": ServiceRequirementSerializer(req, context={'request': request}).data
+            })
+
+        elif decision == 'APPROVE_BILLABLE':
+            req.status = 'APPROVED_BILLABLE'
+
+            customer = None
+            if req.visit and req.visit.ticket:
+                customer = req.visit.ticket.customer
+            elif req.ticket:
+                customer = req.ticket.customer
+
+            if not customer:
+                raise ValidationError("Cannot create ServiceEnquiry: Customer not associated with this requirement's ticket/visit.")
+
+            engineer_name = req.visit.engineer.get_full_name() or req.visit.engineer.username if req.visit and req.visit.engineer else 'Field Engineer'
+            visit_num = req.visit.visit_number if req.visit else 'On-site visit'
+            scope_desc = (
+                f"Spares requirement flagged during {visit_num} by {engineer_name}.\n"
+                f"Part: {req.part_no or 'N/A'} - {req.description} (Qty: {req.quantity} {req.unit})\n"
+                f"Reason: {req.reason or 'Not specified'}\n"
+                f"Manager Note: {notes}"
+            )
+
+            enquiry = ServiceEnquiry.objects.create(
+                tenant=req.tenant,
+                customer=customer,
+                subject=f"Spares / Replacement: {req.description} ({req.part_no or 'Ad-hoc'})",
+                origin='VISIT_REQUIREMENT',
+                linked_ticket=req.ticket or (req.visit.ticket if req.visit else None),
+                linked_visit=req.visit,
+                linked_contract=req.visit.service_contract if req.visit else None,
+                linked_requirement=req,
+                service_type='SPARES_SUPPLY',
+                site_address=req.visit.ticket.site_location if req.visit and req.visit.ticket else '',
+                region=req.visit.ticket.region if req.visit and req.visit.ticket else (customer.region or 'WEST'),
+                scope_of_work=scope_desc,
+                priority='HIGH' if req.urgency in ('HIGH', 'CRITICAL') else 'MEDIUM',
+                status='NEW',
+                assigned_to=req.visit.engineer if req.visit and req.visit.engineer else None,
+                created_by=request.user
+            )
+
+            req.created_service_enquiry = enquiry
+            req.save()
+
+            return Response({
+                "message": f"Requirement {req.requirement_number} approved as billable. Generated Service Enquiry {enquiry.enquiry_number}.",
+                "requirement": ServiceRequirementSerializer(req, context={'request': request}).data,
+                "service_enquiry": ServiceEnquirySerializer(enquiry, context={'request': request}).data
+            })
+
+        elif decision == 'REJECT':
+            if not notes:
+                raise ValidationError({'manager_notes': 'Notes/reason required when rejecting a requirement.'})
+            req.status = 'REJECTED'
+            req.save()
+            return Response({
+                "message": f"Requirement {req.requirement_number} rejected.",
+                "requirement": ServiceRequirementSerializer(req, context={'request': request}).data
+            })
+
+        elif decision == 'INFO_REQUESTED':
+            req.status = 'INFO_REQUESTED'
+            req.save()
+            return Response({
+                "message": f"Requirement {req.requirement_number} returned to engineer for clarification.",
+                "requirement": ServiceRequirementSerializer(req, context={'request': request}).data
+            })
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 14. ServiceEnquiryViewSet
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceEnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
+    queryset = ServiceEnquiry.objects.all().select_related(
+        'customer', 'poc', 'assigned_to', 'created_by',
+        'linked_ticket', 'linked_visit', 'linked_contract', 'linked_requirement'
+    ).prefetch_related('quotations')
+    serializer_class = ServiceEnquirySerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        customer_id = self.request.query_params.get('customer')
+        if customer_id:
+            qs = qs.filter(customer_id=customer_id)
+        status_param = self.request.query_params.get('status')
+        if status_param:
+            qs = qs.filter(status=status_param)
+        origin = self.request.query_params.get('origin')
+        if origin:
+            qs = qs.filter(origin=origin)
+        region = self.request.query_params.get('region')
+        if region:
+            qs = qs.filter(region=region)
+        service_type = self.request.query_params.get('service_type')
+        if service_type:
+            qs = qs.filter(service_type=service_type)
+        assigned_to = self.request.query_params.get('assigned_to')
+        if assigned_to:
+            qs = qs.filter(assigned_to_id=assigned_to)
+
+        search = self.request.query_params.get('search')
+        if search:
+            qs = qs.filter(
+                Q(enquiry_number__icontains=search) |
+                Q(subject__icontains=search) |
+                Q(customer__company_name__icontains=search) |
+                Q(site_city__icontains=search)
+            )
+        return qs
+
+    @action(detail=True, methods=['post'], url_path='generate-quotation')
+    @transaction.atomic
+    def generate_quotation(self, request, pk=None):
+        """
+        Initializes a draft ServiceQuotation from this ServiceEnquiry.
+        Pre-populates service lines or product/spare lines if linked to a requirement.
+        """
+        enquiry = self.get_object()
+
+        quotation = ServiceQuotation.objects.create(
+            tenant=enquiry.tenant,
+            enquiry=enquiry,
+            quotation_date=timezone.now().date(),
+            currency=enquiry.currency or 'INR',
+            scope_of_work=enquiry.scope_of_work,
+            review_status='UNDER_REVIEW',
+            visibility='INTERNAL',
+            client_status='DRAFT',
+            created_by=request.user
+        )
+
+        if enquiry.linked_requirement:
+            req = enquiry.linked_requirement
+            ServiceQuotationLineItem.objects.create(
+                quotation=quotation,
+                line_type='PRODUCT_SPARE' if req.requirement_type in ('SPARE', 'CONSUMABLE', 'ACCESSORY') else 'SERVICE',
+                product=req.product,
+                part_no=req.part_no,
+                item_name=req.description,
+                description=f"Requirement ref: {req.requirement_number}. {req.reason}",
+                quantity=req.quantity,
+                unit=req.unit,
+                unit_price=Decimal('0'),
+                tax_percent=Decimal('18.0')
+            )
+        elif enquiry.service_type:
+            ServiceQuotationLineItem.objects.create(
+                quotation=quotation,
+                line_type='SERVICE',
+                service_type=enquiry.service_type,
+                billing_unit='MANDAY',
+                billing_frequency='ONE_TIME',
+                man_days=Decimal('1.0'),
+                item_name=enquiry.subject or f"{enquiry.get_service_type_display()} Service",
+                description=enquiry.scope_of_work or 'Service execution on site',
+                instruments_covered=enquiry.instruments_covered or [],
+                quantity=Decimal('1.0'),
+                unit='MANDAY',
+                unit_price=Decimal('0'),
+                tax_percent=Decimal('18.0')
+            )
+
+        quotation.recalculate_totals()
+
+        if enquiry.status == 'NEW':
+            enquiry.status = 'QUOTED'
+            enquiry.save(update_fields=['status', 'updated_at'])
+
+        return Response({
+            "message": f"Generated draft Service Quotation {quotation.quotation_number} from enquiry {enquiry.enquiry_number}.",
+            "quotation": ServiceQuotationSerializer(quotation, context={'request': request}).data
+        }, status=status.HTTP_201_CREATED)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 15. ServiceQuotationViewSet
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceQuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
+    queryset = ServiceQuotation.objects.all().select_related(
+        'enquiry', 'enquiry__customer', 'created_by'
+    ).prefetch_related('line_items')
+    serializer_class = ServiceQuotationSerializer
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        enquiry_id = self.request.query_params.get('enquiry')
+        if enquiry_id:
+            qs = qs.filter(enquiry_id=enquiry_id)
+        customer_id = self.request.query_params.get('customer')
+        if customer_id:
+            qs = qs.filter(enquiry__customer_id=customer_id)
+        review_status = self.request.query_params.get('review_status')
+        if review_status:
+            qs = qs.filter(review_status=review_status)
+        client_status = self.request.query_params.get('client_status')
+        if client_status:
+            qs = qs.filter(client_status=client_status)
+        search = self.request.query_params.get('search')
+        if search:
+            qs = qs.filter(
+                Q(quotation_number__icontains=search) |
+                Q(enquiry__customer__company_name__icontains=search) |
+                Q(enquiry__enquiry_number__icontains=search)
+            )
+        return qs
+
+    @action(detail=True, methods=['post'], url_path='submit-review')
+    def submit_review(self, request, pk=None):
+        quotation = self.get_object()
+        quotation.review_status = 'UNDER_REVIEW'
+        quotation.save(update_fields=['review_status', 'updated_at'])
+        return Response({
+            "message": f"Quotation {quotation.quotation_number} submitted for manager review.",
+            "quotation": ServiceQuotationSerializer(quotation, context={'request': request}).data
+        })
+
+    @action(detail=True, methods=['post'], url_path='approve')
+    def approve(self, request, pk=None):
+        _require_manager_role(request, "approve service quotations")
+        quotation = self.get_object()
+        quotation.review_status = 'APPROVED'
+        quotation.visibility = 'EXTERNAL'
+        quotation.client_status = 'DRAFT'
+        quotation.manager_remark = request.data.get('manager_remark', '')
+        quotation.save(update_fields=['review_status', 'visibility', 'client_status', 'manager_remark', 'updated_at'])
+        return Response({
+            "message": f"Quotation {quotation.quotation_number} approved.",
+            "quotation": ServiceQuotationSerializer(quotation, context={'request': request}).data
+        })
+
+    @action(detail=True, methods=['post'], url_path='reject')
+    def reject(self, request, pk=None):
+        _require_manager_role(request, "reject service quotations")
+        quotation = self.get_object()
+        remark = request.data.get('manager_remark', '').strip()
+        if not remark:
+            raise ValidationError({'manager_remark': 'Manager remark is required when rejecting a quotation.'})
+        quotation.review_status = 'REJECTED'
+        quotation.manager_remark = remark
+        quotation.rejected_at = timezone.now()
+        quotation.visibility = 'INTERNAL'
+        quotation.save(update_fields=['review_status', 'manager_remark', 'rejected_at', 'visibility', 'updated_at'])
+        return Response({
+            "message": f"Quotation {quotation.quotation_number} rejected.",
+            "quotation": ServiceQuotationSerializer(quotation, context={'request': request}).data
+        })
+
+    @action(detail=True, methods=['post'], url_path='send-to-client')
+    def send_to_client(self, request, pk=None):
+        quotation = self.get_object()
+        if quotation.review_status != 'APPROVED':
+            raise ValidationError("Quotation must be approved by manager before sending to client.")
+        quotation.client_status = 'SENT'
+        quotation.save(update_fields=['client_status', 'updated_at'])
+        return Response({
+            "message": f"Quotation {quotation.quotation_number} marked as sent to client.",
+            "quotation": ServiceQuotationSerializer(quotation, context={'request': request}).data
+        })
+
+    @action(detail=True, methods=['post'], url_path='mark-negotiating')
+    def mark_negotiating(self, request, pk=None):
+        quotation = self.get_object()
+        quotation.client_status = 'UNDER_NEGOTIATION'
+        quotation.save(update_fields=['client_status', 'updated_at'])
+        return Response({
+            "message": f"Quotation {quotation.quotation_number} moved to under negotiation.",
+            "quotation": ServiceQuotationSerializer(quotation, context={'request': request}).data
+        })
+
+    @action(detail=True, methods=['post'], url_path='mark-accepted')
+    def mark_accepted(self, request, pk=None):
+        quotation = self.get_object()
+        quotation.client_status = 'ACCEPTED'
+        quotation.save(update_fields=['client_status', 'updated_at'])
+
+        if quotation.enquiry and quotation.enquiry.status not in ('PO_RECEIVED', 'CLOSED'):
+            quotation.enquiry.status = 'PO_RECEIVED'
+            quotation.enquiry.save(update_fields=['status', 'updated_at'])
+
+        return Response({
+            "message": f"Quotation {quotation.quotation_number} accepted by client.",
+            "quotation": ServiceQuotationSerializer(quotation, context={'request': request}).data
+        })
+
+    @action(detail=True, methods=['post'], url_path='generate-soa')
+    @transaction.atomic
+    def generate_soa(self, request, pk=None):
+        """
+        Generate ServiceOA (Order Acknowledgement) from an approved ServiceQuotation.
+        Mirrors quotation lines into SOA lines.
+        """
+        quotation = self.get_object()
+        if quotation.review_status != 'APPROVED':
+            raise ValidationError("Cannot generate Service OA: Quotation is not approved.")
+
+        if hasattr(quotation, 'soa') and quotation.soa:
+            return Response({
+                "message": f"Service OA {quotation.soa.soa_number} already exists for this quotation.",
+                "soa": ServiceOASerializer(quotation.soa, context={'request': request}).data
+            })
+
+        customer = quotation.enquiry.customer
+        billing_snap = {
+            'company_name': customer.company_name,
+            'address': getattr(customer, 'billing_address', ''),
+            'gst_number': getattr(customer, 'gst_number', ''),
+            'contact_person': quotation.enquiry.poc_name,
+            'contact_phone': quotation.enquiry.poc_phone,
+            'contact_email': quotation.enquiry.poc_email,
+        }
+        shipping_snap = {
+            'company_name': customer.company_name,
+            'address': quotation.enquiry.site_address or getattr(customer, 'shipping_address', ''),
+            'city': quotation.enquiry.site_city,
+            'region': quotation.enquiry.region or customer.region or 'WEST',
+        }
+
+        soa = ServiceOA.objects.create(
+            tenant=quotation.tenant,
+            quotation=quotation,
+            customer=customer,
+            po_number=quotation.po_number or request.data.get('po_number', ''),
+            po_date=quotation.po_date or request.data.get('po_date', None),
+            billing_snapshot=billing_snap,
+            shipping_snapshot=shipping_snap,
+            currency=quotation.currency,
+            exchange_rate=quotation.exchange_rate,
+            service_total=quotation.service_total,
+            spare_total=quotation.spare_total,
+            tax_amount=quotation.tax_amount,
+            grand_total=quotation.grand_total,
+            status='PENDING',
+            created_by=request.user
+        )
+
+        for q_line in quotation.line_items.all():
+            ServiceOALineItem.objects.create(
+                soa=soa,
+                quotation_line_item=q_line,
+                line_type=q_line.line_type,
+                service_type=q_line.service_type,
+                billing_unit=q_line.billing_unit,
+                billing_frequency=q_line.billing_frequency,
+                man_days=q_line.man_days,
+                instruments_covered=q_line.instruments_covered,
+                sac_code=q_line.sac_code,
+                product=q_line.product,
+                part_no=q_line.part_no,
+                hsn_code=q_line.hsn_code,
+                item_name=q_line.item_name,
+                description=q_line.description,
+                quantity=q_line.quantity,
+                unit=q_line.unit,
+                unit_price=q_line.unit_price,
+                tax_percent=q_line.tax_percent,
+                tax_amount=q_line.tax_amount,
+                line_total=q_line.line_total
+            )
+
+        return Response({
+            "message": f"Generated Service OA {soa.soa_number} from Quotation {quotation.quotation_number}.",
+            "soa": ServiceOASerializer(soa, context={'request': request}).data
+        }, status=status.HTTP_201_CREATED)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 16. ServiceOAViewSet
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceOAViewSet(ModelPermissionMixin, TenantModelViewSet):
+    queryset = ServiceOA.objects.all().select_related(
+        'quotation', 'customer', 'created_by'
+    ).prefetch_related('line_items', 'service_contracts')
+    serializer_class = ServiceOASerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        customer_id = self.request.query_params.get('customer')
+        if customer_id:
+            qs = qs.filter(customer_id=customer_id)
+        status_param = self.request.query_params.get('status')
+        if status_param:
+            qs = qs.filter(status=status_param)
+        search = self.request.query_params.get('search')
+        if search:
+            qs = qs.filter(
+                Q(soa_number__icontains=search) |
+                Q(customer__company_name__icontains=search) |
+                Q(po_number__icontains=search)
+            )
+        return qs
+
+    @action(detail=True, methods=['post'], url_path='confirm')
+    @transaction.atomic
+    def confirm(self, request, pk=None):
+        """
+        Confirm Service OA:
+          - Transitions status: PENDING/DRAFT -> CONFIRMED
+          - Explicitly spawns one ServiceContract per service line item!
+          - Eliminates all heuristic guessing from signals.
+        """
+        soa = self.get_object()
+        if soa.status == 'CONFIRMED':
+            return Response({
+                "message": f"Service OA {soa.soa_number} is already confirmed.",
+                "soa": ServiceOASerializer(soa, context={'request': request}).data
+            })
+
+        soa.status = 'CONFIRMED'
+        soa.save(update_fields=['status', 'updated_at'])
+
+        # Explicitly spawn ServiceContracts
+        service_lines = soa.line_items.filter(line_type='SERVICE')
+        created_contracts = []
+
+        for line in service_lines:
+            existing = ServiceContract.objects.filter(service_oa_line_item=line).first()
+            if not existing:
+                contract = ServiceContract.objects.create(
+                    tenant=soa.tenant,
+                    service_oa=soa,
+                    service_oa_line_item=line,
+                    customer=soa.customer,
+                    service_type=line.service_type or 'AMC',
+                    billing_unit=line.billing_unit or 'MANDAY',
+                    billing_frequency=line.billing_frequency or 'ONE_TIME',
+                    total_man_days_sold=line.man_days if line.man_days > 0 else line.quantity,
+                    contract_value=line.line_total,
+                    region=soa.shipping_snapshot.get('region') or soa.customer.region or 'WEST',
+                    instruments_covered=line.instruments_covered or [],
+                    sac_code=line.sac_code or '',
+                    status='ACTIVE'
+                )
+                created_contracts.append(contract.contract_number)
+
+        return Response({
+            "message": f"Service OA {soa.soa_number} confirmed successfully. Spawned {len(created_contracts)} service contracts.",
+            "contracts_created": created_contracts,
+            "soa": ServiceOASerializer(soa, context={'request': request}).data
+        })
+
+    @action(detail=True, methods=['post'], url_path='cancel')
+    def cancel(self, request, pk=None):
+        _require_manager_role(request, "cancel service order acknowledgements")
+        soa = self.get_object()
+        reason = request.data.get('cancellation_reason', '').strip()
+        if not reason:
+            raise ValidationError({'cancellation_reason': 'Cancellation reason is required.'})
+
+        soa.status = 'CANCELLED'
+        soa.is_cancelled = True
+        soa.cancellation_reason = reason
+        soa.cancelled_at = timezone.now()
+        soa.save(update_fields=['status', 'is_cancelled', 'cancellation_reason', 'cancelled_at', 'updated_at'])
+
+        return Response({
+            "message": f"Service OA {soa.soa_number} cancelled.",
+            "soa": ServiceOASerializer(soa, context={'request': request}).data
+        })
+
 
 
 # Alias for flexible routing / imports

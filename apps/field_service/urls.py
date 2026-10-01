@@ -8,6 +8,11 @@ from .views import (
     ServiceVisitViewSet,
     ServiceDocumentViewSet,
     ServiceVisitPhotoViewSet,
+    OpenSiteViewSet,
+    ServiceRequirementViewSet,
+    ServiceEnquiryViewSet,
+    ServiceQuotationViewSet,
+    ServiceOAViewSet,
 )
 
 router = DefaultRouter()
@@ -18,5 +23,10 @@ router.register(r'tickets', ServiceTicketViewSet, basename='tickets')
 router.register(r'visits', ServiceVisitViewSet, basename='visits')
 router.register(r'documents', ServiceDocumentViewSet, basename='documents')
 router.register(r'visit-photos', ServiceVisitPhotoViewSet, basename='visit-photos')
+router.register(r'open-sites', OpenSiteViewSet, basename='open-sites')
+router.register(r'requirements', ServiceRequirementViewSet, basename='requirements')
+router.register(r'enquiries', ServiceEnquiryViewSet, basename='service-enquiries')
+router.register(r'quotations', ServiceQuotationViewSet, basename='service-quotations')
+router.register(r'oa', ServiceOAViewSet, basename='service-oa')
 
 urlpatterns = router.urls

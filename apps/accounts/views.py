@@ -327,7 +327,11 @@ class TenantEmployeeListView(APIView):
             {
                 "id": emp.user.id,
                 "username": emp.user.username,
-                "role": emp.role
+                "first_name": emp.user.first_name or "",
+                "last_name": emp.user.last_name or "",
+                "full_name": f"{emp.user.first_name or ''} {emp.user.last_name or ''}".strip() or emp.user.username,
+                "email": emp.user.email or "",
+                "role": emp.role,
             }
             for emp in employees
         ]
@@ -383,9 +387,10 @@ class UsersListView(APIView):
             {
                 "id": tu.user.id,
                 "username": tu.user.username,
-                "first_name": tu.user.first_name,
-                "last_name": tu.user.last_name,
-                "email": tu.user.email,
+                "first_name": tu.user.first_name or "",
+                "last_name": tu.user.last_name or "",
+                "full_name": f"{tu.user.first_name or ''} {tu.user.last_name or ''}".strip() or tu.user.username,
+                "email": tu.user.email or "",
                 "role": tu.role,
             }
             for tu in qs

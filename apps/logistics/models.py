@@ -326,6 +326,15 @@ class BackOrder(TenantModelMixin):
         help_text='Linked service contract when purpose is SERVICE_SPARES'
     )
 
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='created_back_orders'
+    )
+    requires_site_visit = models.BooleanField(
+        default=False,
+        help_text='Flag indicating this dispatch triggers open site tracking for field installation/commissioning'
+    )
+
     def save(self, *args, **kwargs):
         if not self.back_order_number:
             with transaction.atomic():
@@ -342,6 +351,93 @@ class BackOrder(TenantModelMixin):
 
     def __str__(self):
         return self.back_order_number
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ShortSupplyItem
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ShortSupplyItem(TenantModelMixin):
+    """
+    Tracks items not dispatched or missing during a dispatch (BackOrder).
+    Maintains status (PENDING, FULFILLED, CANCELLED) and links to subsequent
+    fulfilling BackOrder.
+    """
+    STATUS_CHOICES = [
+        ('PENDING', 'Pending'),
+        ('FULFILLED', 'Fulfilled'),
+        ('CANCELLED', 'Cancelled'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    short_supply_number = models.CharField(max_length=50, unique=True, blank=True)
+
+    back_order = models.ForeignKey(
+        BackOrder,
+        on_delete=models.CASCADE,
+        related_name='short_supplies'
+    )
+    oa_line_item = models.ForeignKey(
+        'orders.OALineItem',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='short_supplies'
+    )
+
+    item_name = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    short_quantity = models.DecimalField(max_digits=10, decimal_places=2, default=1)
+    unit = models.CharField(max_length=50, default='NOS')
+    expected_fulfillment_date = models.DateField(null=True, blank=True)
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='PENDING'
+    )
+    fulfilled_by_backorder = models.ForeignKey(
+        BackOrder,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='fulfilled_short_supplies'
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='resolved_short_supplies'
+    )
+    notes = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def save(self, *args, **kwargs):
+        if not self.short_supply_number:
+            with transaction.atomic():
+                last = (
+                    ShortSupplyItem.objects
+                    .select_for_update()
+                    .order_by('-created_at')
+                    .first()
+                )
+                number = 1
+                if last and last.short_supply_number:
+                    try:
+                        number = int(last.short_supply_number.split('-')[-1]) + 1
+                    except (IndexError, ValueError):
+                        number = 1
+                year = timezone.now().year
+                self.short_supply_number = f"SS-{year}-{number:04d}"
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.short_supply_number} — {self.item_name} ({self.short_quantity} {self.unit})"
+
 
 
 # ─────────────────────────────────────────────────────────────────────────────
