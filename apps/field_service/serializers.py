@@ -19,7 +19,10 @@ from rest_framework import serializers
 from .models import (
     EngineerProfile, ServiceContract, ServiceTicket,
     ServiceVisit, ServiceVisitInstrument, ServiceVisitSpare,
-    ServiceDocument, ServiceVisitPhoto,
+    ServiceDocument, ServiceVisitPhoto, OpenSite,
+    ServiceRequirement, ServiceEnquiry,
+    ServiceQuotation, ServiceQuotationLineItem,
+    ServiceOA, ServiceOALineItem,
 )
 
 
@@ -251,6 +254,9 @@ class ServiceTicketSerializer(serializers.ModelSerializer):
     contract_number = serializers.CharField(
         source='service_contract.contract_number', read_only=True, allow_null=True
     )
+    open_site_number = serializers.CharField(
+        source='open_site.site_number', read_only=True, allow_null=True
+    )
 
     assigned_engineer_name = serializers.SerializerMethodField(read_only=True)
     assigned_engineer_detail = UserSummarySerializer(source='assigned_engineer', read_only=True)
@@ -276,6 +282,8 @@ class ServiceTicketSerializer(serializers.ModelSerializer):
             'ticket_number',
             'service_contract',
             'contract_number',
+            'open_site',
+            'open_site_number',
             'customer',
             'customer_name',
             'customer_code',
@@ -342,6 +350,9 @@ class ServiceTicketListSerializer(serializers.ModelSerializer):
     contract_number = serializers.CharField(
         source='service_contract.contract_number', read_only=True, allow_null=True
     )
+    open_site_number = serializers.CharField(
+        source='open_site.site_number', read_only=True, allow_null=True
+    )
     assigned_engineer_name = serializers.SerializerMethodField(read_only=True)
     ticket_type_display = serializers.CharField(source='get_ticket_type_display', read_only=True)
     priority_display = serializers.CharField(source='get_priority_display', read_only=True)
@@ -355,6 +366,8 @@ class ServiceTicketListSerializer(serializers.ModelSerializer):
             'ticket_number',
             'service_contract',
             'contract_number',
+            'open_site',
+            'open_site_number',
             'customer',
             'customer_name',
             'customer_code',
@@ -379,6 +392,80 @@ class ServiceTicketListSerializer(serializers.ModelSerializer):
         if obj.assigned_engineer:
             return obj.assigned_engineer.get_full_name() or obj.assigned_engineer.username
         return None
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5b. OpenSiteSerializer (Field Service Installation / Commissioning Sites)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class OpenSiteSerializer(serializers.ModelSerializer):
+    """
+    Serializer for OpenSite (installation / commissioning site tracking).
+    Renders customer information, order, linked dispatches, products summary,
+    and linked service ticket status.
+    """
+    customer_name = serializers.CharField(source='customer.company_name', read_only=True)
+    customer_code = serializers.CharField(source='customer.customer_code', read_only=True)
+    order_number = serializers.CharField(source='order.order_number', read_only=True, allow_null=True)
+    primary_back_order_number = serializers.CharField(
+        source='primary_back_order.back_order_number', read_only=True, allow_null=True
+    )
+    dispatches_details = serializers.SerializerMethodField()
+    dispatches_count = serializers.SerializerMethodField()
+    linked_ticket_number = serializers.CharField(
+        source='linked_ticket.ticket_number', read_only=True, allow_null=True
+    )
+    linked_ticket_status = serializers.CharField(
+        source='linked_ticket.status', read_only=True, allow_null=True
+    )
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    region_display = serializers.CharField(source='get_region_display', read_only=True)
+    created_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = OpenSite
+        fields = [
+            'id', 'tenant', 'site_number', 'customer', 'customer_name', 'customer_code',
+            'site_name', 'site_address', 'site_city', 'region', 'region_display',
+            'status', 'status_display', 'order', 'order_number',
+            'primary_back_order', 'primary_back_order_number',
+            'dispatches', 'dispatches_count', 'dispatches_details',
+            'products_summary',
+            'contact_person', 'contact_phone', 'contact_email',
+            'target_visit_date', 'linked_ticket', 'linked_ticket_number',
+            'linked_ticket_status', 'notes', 'created_by', 'created_by_name',
+            'created_at', 'updated_at', 'closed_at'
+        ]
+        read_only_fields = [
+            'id', 'tenant', 'site_number', 'created_by', 'created_at', 'updated_at'
+        ]
+
+    def get_dispatches_count(self, obj):
+        return obj.dispatches.count()
+
+    def get_dispatches_details(self, obj):
+        return [
+            {
+                'id': str(bo.id),
+                'back_order_number': bo.back_order_number,
+                'status': bo.status,
+                'expected_dispatch_date': bo.expected_dispatch_date,
+            }
+            for bo in obj.dispatches.all()
+        ]
+
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            full_name = f"{obj.created_by.first_name} {obj.created_by.last_name}".strip()
+            return full_name or obj.created_by.username
+        return None
+
+    def create(self, validated_data):
+        request = self.context.get('request')
+        if request and request.user and not validated_data.get('created_by'):
+            validated_data['created_by'] = request.user
+        return super().create(validated_data)
+
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -932,3 +1019,499 @@ class ProfitabilityReportSerializer(serializers.Serializer):
             'is_overrun': instance.is_overrun,
         }
         return super().to_representation(data)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 13. ServiceRequirementSerializer
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceRequirementSerializer(serializers.ModelSerializer):
+    visit_number = serializers.CharField(source='visit.visit_number', read_only=True)
+    ticket_number = serializers.CharField(source='ticket.ticket_number', read_only=True)
+    ticket_id = serializers.UUIDField(source='ticket.id', read_only=True)
+    customer_name = serializers.CharField(source='visit.ticket.customer.company_name', read_only=True)
+    created_by_name = serializers.SerializerMethodField(read_only=True)
+    decided_by_name = serializers.SerializerMethodField(read_only=True)
+    spawned_enquiry_number = serializers.CharField(
+        source='created_service_enquiry.enquiry_number', read_only=True, allow_null=True
+    )
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    urgency_display = serializers.CharField(source='get_urgency_display', read_only=True)
+    suggested_coverage_display = serializers.CharField(
+        source='get_suggested_coverage_display', read_only=True
+    )
+    requirement_type_display = serializers.CharField(
+        source='get_requirement_type_display', read_only=True
+    )
+
+    class Meta:
+        model = ServiceRequirement
+        fields = [
+            'id',
+            'tenant',
+            'requirement_number',
+            'visit',
+            'visit_number',
+            'ticket',
+            'ticket_id',
+            'ticket_number',
+            'customer_name',
+            'product',
+            'part_no',
+            'description',
+            'requirement_type',
+            'requirement_type_display',
+            'quantity',
+            'unit',
+            'urgency',
+            'urgency_display',
+            'reason',
+            'suggested_coverage',
+            'suggested_coverage_display',
+            'status',
+            'status_display',
+            'manager_decision',
+            'manager_notes',
+            'decided_by',
+            'decided_by_name',
+            'decided_at',
+            'created_service_enquiry',
+            'spawned_enquiry_number',
+            'created_by',
+            'created_by_name',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'tenant',
+            'requirement_number',
+            'created_by',
+            'decided_by',
+            'decided_at',
+            'created_service_enquiry',
+            'created_at',
+            'updated_at',
+        ]
+
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            return obj.created_by.get_full_name() or obj.created_by.username
+        return None
+
+    def get_decided_by_name(self, obj):
+        if obj.decided_by:
+            return obj.decided_by.get_full_name() or obj.decided_by.username
+        return None
+
+    def create(self, validated_data):
+        request = self.context.get('request')
+        if request and request.user and not validated_data.get('created_by'):
+            validated_data['created_by'] = request.user
+        return super().create(validated_data)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 14. ServiceEnquirySerializer
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceEnquirySerializer(serializers.ModelSerializer):
+    customer_name = serializers.CharField(source='customer.company_name', read_only=True)
+    poc_display = serializers.CharField(source='poc_name', read_only=True)
+    assigned_to_name = serializers.SerializerMethodField(read_only=True)
+    created_by_name = serializers.SerializerMethodField(read_only=True)
+    linked_ticket_number = serializers.CharField(
+        source='linked_ticket.ticket_number', read_only=True, allow_null=True
+    )
+    linked_visit_number = serializers.CharField(
+        source='linked_visit.visit_number', read_only=True, allow_null=True
+    )
+    linked_contract_number = serializers.CharField(
+        source='linked_contract.contract_number', read_only=True, allow_null=True
+    )
+    linked_requirement_number = serializers.CharField(
+        source='linked_requirement.requirement_number', read_only=True, allow_null=True
+    )
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    origin_display = serializers.CharField(source='get_origin_display', read_only=True)
+    service_type_display = serializers.CharField(source='get_service_type_display', read_only=True)
+    priority_display = serializers.CharField(source='get_priority_display', read_only=True)
+    quotations_count = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = ServiceEnquiry
+        fields = [
+            'id',
+            'tenant',
+            'enquiry_number',
+            'enquiry_date',
+            'customer',
+            'customer_name',
+            'poc',
+            'poc_display',
+            'poc_name',
+            'poc_email',
+            'poc_phone',
+            'poc_designation',
+            'subject',
+            'origin',
+            'origin_display',
+            'linked_ticket',
+            'linked_ticket_number',
+            'linked_visit',
+            'linked_visit_number',
+            'linked_contract',
+            'linked_contract_number',
+            'linked_requirement',
+            'linked_requirement_number',
+            'service_type',
+            'service_type_display',
+            'site_address',
+            'site_city',
+            'region',
+            'instruments_covered',
+            'scope_of_work',
+            'priority',
+            'priority_display',
+            'status',
+            'status_display',
+            'assigned_to',
+            'assigned_to_name',
+            'due_date',
+            'estimated_value',
+            'currency',
+            'rejection_reason',
+            'notes',
+            'quotations_count',
+            'created_by',
+            'created_by_name',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'tenant',
+            'enquiry_number',
+            'created_by',
+            'created_at',
+            'updated_at',
+        ]
+
+    def get_assigned_to_name(self, obj):
+        if obj.assigned_to:
+            return obj.assigned_to.get_full_name() or obj.assigned_to.username
+        return None
+
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            return obj.created_by.get_full_name() or obj.created_by.username
+        return None
+
+    def get_quotations_count(self, obj):
+        return obj.quotations.count()
+
+    def create(self, validated_data):
+        request = self.context.get('request')
+        if request and request.user and not validated_data.get('created_by'):
+            validated_data['created_by'] = request.user
+        return super().create(validated_data)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 15. ServiceQuotationLineItemSerializer & ServiceQuotationSerializer
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceQuotationLineItemSerializer(serializers.ModelSerializer):
+    product_name = serializers.CharField(source='product.name', read_only=True, allow_null=True)
+    line_type_display = serializers.CharField(source='get_line_type_display', read_only=True)
+    service_type_display = serializers.CharField(source='get_service_type_display', read_only=True)
+    billing_unit_display = serializers.CharField(source='get_billing_unit_display', read_only=True)
+
+    class Meta:
+        model = ServiceQuotationLineItem
+        fields = [
+            'id',
+            'quotation',
+            'line_type',
+            'line_type_display',
+            'service_type',
+            'service_type_display',
+            'billing_unit',
+            'billing_unit_display',
+            'billing_frequency',
+            'man_days',
+            'instruments_covered',
+            'sac_code',
+            'product',
+            'product_name',
+            'part_no',
+            'hsn_code',
+            'item_name',
+            'description',
+            'quantity',
+            'unit',
+            'unit_price',
+            'tax_percent',
+            'tax_amount',
+            'line_total',
+        ]
+        read_only_fields = ['id', 'tax_amount', 'line_total']
+
+
+class ServiceQuotationSerializer(serializers.ModelSerializer):
+    line_items = ServiceQuotationLineItemSerializer(many=True, required=False)
+    enquiry_number = serializers.CharField(source='enquiry.enquiry_number', read_only=True)
+    enquiry_subject = serializers.CharField(source='enquiry.subject', read_only=True)
+    customer_name = serializers.CharField(source='enquiry.customer.company_name', read_only=True)
+    customer_id = serializers.UUIDField(source='enquiry.customer.id', read_only=True)
+    created_by_name = serializers.SerializerMethodField(read_only=True)
+    review_status_display = serializers.CharField(source='get_review_status_display', read_only=True)
+    client_status_display = serializers.CharField(source='get_client_status_display', read_only=True)
+    soa_number = serializers.SerializerMethodField(read_only=True)
+    soa_id = serializers.SerializerMethodField(read_only=True)
+    po_attachment_url = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = ServiceQuotation
+        fields = [
+            'id',
+            'tenant',
+            'quotation_number',
+            'enquiry',
+            'enquiry_number',
+            'enquiry_subject',
+            'customer_name',
+            'customer_id',
+            'quotation_date',
+            'valid_till_date',
+            'po_number',
+            'po_date',
+            'po_attachment',
+            'po_attachment_url',
+            'review_status',
+            'review_status_display',
+            'visibility',
+            'client_status',
+            'client_status_display',
+            'manager_remark',
+            'rejected_at',
+            'currency',
+            'exchange_rate',
+            'service_total',
+            'spare_total',
+            'tax_amount',
+            'grand_total',
+            'commercial_terms',
+            'scope_of_work',
+            'exclusions',
+            'payment_terms',
+            'warranty_terms',
+            'notes',
+            'soa_number',
+            'soa_id',
+            'line_items',
+            'created_by',
+            'created_by_name',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'tenant',
+            'quotation_number',
+            'service_total',
+            'spare_total',
+            'tax_amount',
+            'grand_total',
+            'created_by',
+            'created_at',
+            'updated_at',
+        ]
+
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            return obj.created_by.get_full_name() or obj.created_by.username
+        return None
+
+    def get_soa_number(self, obj):
+        if hasattr(obj, 'soa') and obj.soa:
+            return obj.soa.soa_number
+        return None
+
+    def get_soa_id(self, obj):
+        if hasattr(obj, 'soa') and obj.soa:
+            return str(obj.soa.id)
+        return None
+
+    def get_po_attachment_url(self, obj):
+        request = self.context.get('request')
+        if obj.po_attachment:
+            if request:
+                return request.build_absolute_uri(obj.po_attachment.url)
+            return obj.po_attachment.url
+        return None
+
+    @transaction.atomic
+    def create(self, validated_data):
+        line_items_data = validated_data.pop('line_items', [])
+        request = self.context.get('request')
+        if request and request.user and not validated_data.get('created_by'):
+            validated_data['created_by'] = request.user
+
+        quotation = ServiceQuotation.objects.create(**validated_data)
+
+        for item_data in line_items_data:
+            ServiceQuotationLineItem.objects.create(quotation=quotation, **item_data)
+
+        quotation.recalculate_totals()
+        return quotation
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        line_items_data = validated_data.pop('line_items', None)
+
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+
+        if line_items_data is not None:
+            existing_items = {str(item.id): item for item in instance.line_items.all()}
+            kept_ids = set()
+
+            for item_data in line_items_data:
+                item_id = str(item_data.get('id', ''))
+                if item_id and item_id in existing_items:
+                    item_obj = existing_items[item_id]
+                    for k, v in item_data.items():
+                        if k not in ('id', 'quotation'):
+                            setattr(item_obj, k, v)
+                    item_obj.save()
+                    kept_ids.add(item_id)
+                else:
+                    item_clean = {k: v for k, v in item_data.items() if k not in ('id', 'quotation')}
+                    new_item = ServiceQuotationLineItem.objects.create(quotation=instance, **item_clean)
+                    kept_ids.add(str(new_item.id))
+
+            instance.line_items.exclude(id__in=kept_ids).delete()
+            instance.recalculate_totals()
+
+        return instance
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 16. ServiceOALineItemSerializer & ServiceOASerializer
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceOALineItemSerializer(serializers.ModelSerializer):
+    product_name = serializers.CharField(source='product.name', read_only=True, allow_null=True)
+    line_type_display = serializers.CharField(source='get_line_type_display', read_only=True)
+    service_type_display = serializers.CharField(source='get_service_type_display', read_only=True)
+    billing_unit_display = serializers.CharField(source='get_billing_unit_display', read_only=True)
+
+    class Meta:
+        model = ServiceOALineItem
+        fields = [
+            'id',
+            'soa',
+            'quotation_line_item',
+            'line_type',
+            'line_type_display',
+            'service_type',
+            'service_type_display',
+            'billing_unit',
+            'billing_unit_display',
+            'billing_frequency',
+            'man_days',
+            'instruments_covered',
+            'sac_code',
+            'product',
+            'product_name',
+            'part_no',
+            'hsn_code',
+            'item_name',
+            'description',
+            'quantity',
+            'unit',
+            'unit_price',
+            'tax_percent',
+            'tax_amount',
+            'line_total',
+        ]
+        read_only_fields = ['id', 'tax_amount', 'line_total']
+
+
+class ServiceOASerializer(serializers.ModelSerializer):
+    line_items = ServiceOALineItemSerializer(many=True, required=False)
+    quotation_number = serializers.CharField(source='quotation.quotation_number', read_only=True)
+    quotation_id = serializers.UUIDField(source='quotation.id', read_only=True)
+    customer_name = serializers.CharField(source='customer.company_name', read_only=True)
+    created_by_name = serializers.SerializerMethodField(read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    contracts_count = serializers.SerializerMethodField(read_only=True)
+    po_attachment_url = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = ServiceOA
+        fields = [
+            'id',
+            'tenant',
+            'soa_number',
+            'quotation',
+            'quotation_id',
+            'quotation_number',
+            'customer',
+            'customer_name',
+            'po_number',
+            'po_date',
+            'po_attachment',
+            'po_attachment_url',
+            'billing_snapshot',
+            'shipping_snapshot',
+            'currency',
+            'exchange_rate',
+            'service_total',
+            'spare_total',
+            'tax_amount',
+            'grand_total',
+            'status',
+            'status_display',
+            'is_cancelled',
+            'cancellation_reason',
+            'cancelled_at',
+            'notes',
+            'contracts_count',
+            'line_items',
+            'created_by',
+            'created_by_name',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'tenant',
+            'soa_number',
+            'service_total',
+            'spare_total',
+            'tax_amount',
+            'grand_total',
+            'created_by',
+            'created_at',
+            'updated_at',
+        ]
+
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            return obj.created_by.get_full_name() or obj.created_by.username
+        return None
+
+    def get_contracts_count(self, obj):
+        return obj.service_contracts.count()
+
+    def get_po_attachment_url(self, obj):
+        request = self.context.get('request')
+        if obj.po_attachment:
+            if request:
+                return request.build_absolute_uri(obj.po_attachment.url)
+            return obj.po_attachment.url
+        return None
+

@@ -9,6 +9,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError, PermissionDenied
 from django.db import transaction
+from django.db.models import Q, Sum
 from django.utils import timezone
 from decimal import Decimal
 
@@ -24,6 +25,7 @@ from .models import (
     DeliveryChallan,
     BackOrder,
     BackOrderLineItem,
+    ShortSupplyItem,
 )
 from .serializers import (
     SalesInvoiceSerializer,
@@ -32,6 +34,7 @@ from .serializers import (
     PendingInvoiceListSerializer,
     BackOrderSerializer,
     DispatchSummarySerializer,
+    ShortSupplyItemSerializer,
 )
 
 
@@ -431,7 +434,12 @@ class BackOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
         queryset = super().get_queryset().select_related(
             'order__oa__quotation__enquiry__customer',
             'invoice__delivery_challan',
-        ).prefetch_related('line_items__oa_line_item')
+            'created_by',
+        ).prefetch_related(
+            'line_items__oa_line_item',
+            'short_supplies',
+            'linked_open_sites',
+        )
 
         tenant_user = _get_tenant_user(self.request)
         if tenant_user and tenant_user.role == 'employee':
@@ -458,6 +466,12 @@ class BackOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
             queryset = queryset.filter(order__id=order_id)
 
         return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(
+            tenant=self.request.tenant,
+            created_by=self.request.user
+        )
 
     @action(detail=True, methods=['post'])
     def mark_in_transit(self, request, pk=None):
@@ -665,11 +679,30 @@ class BackOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
             invoice_status = 'FULLY_INVOICED'
         else:
             invoice_status = 'PARTIALLY_INVOICED'
+
+        customer_name = ''
+        customer_id = None
+        customer_region = 'WEST'
+        customer_city = ''
+        try:
+            customer = order.oa.quotation.enquiry.customer
+            if customer:
+                customer_name = customer.company_name
+                customer_id = str(customer.id)
+                customer_region = customer.region or 'WEST'
+                customer_city = customer.city or ''
+        except Exception:
+            pass
         
         return Response({
             'order_id': str(order.id),
             'order_number': order.order_number,
             'order_category': order.order_category,
+            'customer_name': customer_name,
+            'customer_id': customer_id,
+            'customer_region': customer_region,
+            'customer_city': customer_city,
+            'shipping_snapshot': order.oa.shipping_snapshot or {},
             'invoice_status': invoice_status,
             'total_quantity': total_quantity,
             'shipped_quantity': total_shipped,
@@ -882,6 +915,93 @@ class BackOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
             'line_items': line_items_summary,
             'backorders': backorders_timeline,
         })
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ShortSupply ViewSet
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ShortSupplyViewSet(ModelPermissionMixin, TenantModelViewSet):
+    """
+    ViewSet for tracking and resolving short supplies.
+    Provides custom actions to fulfill and cancel short supply records.
+    """
+    queryset = ShortSupplyItem.objects.all()
+    serializer_class = ShortSupplyItemSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = super().get_queryset().select_related(
+            'back_order__order__oa__quotation__enquiry__customer',
+            'fulfilled_by_backorder',
+            'oa_line_item',
+            'resolved_by',
+        )
+
+        status_param = self.request.query_params.get('status')
+        if status_param:
+            queryset = queryset.filter(status__iexact=status_param)
+
+        back_order_id = self.request.query_params.get('back_order')
+        if back_order_id:
+            queryset = queryset.filter(back_order_id=back_order_id)
+
+        order_id = self.request.query_params.get('order')
+        if order_id:
+            queryset = queryset.filter(back_order__order_id=order_id)
+
+        customer_id = self.request.query_params.get('customer')
+        if customer_id:
+            queryset = queryset.filter(back_order__order__oa__quotation__enquiry__customer_id=customer_id)
+
+        search = self.request.query_params.get('search')
+        if search:
+            queryset = queryset.filter(
+                Q(short_supply_number__icontains=search) |
+                Q(item_name__icontains=search) |
+                Q(description__icontains=search) |
+                Q(back_order__back_order_number__icontains=search)
+            )
+
+        return queryset
+
+    @action(detail=True, methods=['post'], url_path='fulfill')
+    def fulfill(self, request, pk=None):
+        """Mark a short supply item as fulfilled."""
+        short_supply = self.get_object()
+        fulfilled_by_id = request.data.get('fulfilled_by_backorder') or request.data.get('fulfilled_by_backorder_id')
+        notes = request.data.get('notes')
+
+        if fulfilled_by_id:
+            try:
+                bo = BackOrder.objects.get(id=fulfilled_by_id, tenant=request.tenant)
+                short_supply.fulfilled_by_backorder = bo
+            except BackOrder.DoesNotExist:
+                raise ValidationError({"fulfilled_by_backorder": "BackOrder not found"})
+
+        short_supply.status = 'FULFILLED'
+        short_supply.resolved_at = timezone.now()
+        short_supply.resolved_by = request.user
+        if notes:
+            short_supply.notes = f"{short_supply.notes}\n{notes}".strip() if short_supply.notes else notes
+        short_supply.save()
+
+        return Response(ShortSupplyItemSerializer(short_supply, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], url_path='cancel')
+    def cancel(self, request, pk=None):
+        """Cancel a short supply item."""
+        short_supply = self.get_object()
+        notes = request.data.get('notes')
+
+        short_supply.status = 'CANCELLED'
+        short_supply.resolved_at = timezone.now()
+        short_supply.resolved_by = request.user
+        if notes:
+            short_supply.notes = f"{short_supply.notes}\n{notes}".strip() if short_supply.notes else notes
+        short_supply.save()
+
+        return Response(ShortSupplyItemSerializer(short_supply, context={'request': request}).data)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

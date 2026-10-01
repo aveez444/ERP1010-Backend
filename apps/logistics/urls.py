@@ -7,6 +7,7 @@ from .views import (
     PackagingSlipViewSet,
     DeliveryChallanViewSet,
     BackOrderViewSet,
+    ShortSupplyViewSet,
     InvoicePDFView,
 )
 from .einvoice_views import (
@@ -20,6 +21,7 @@ router.register(r'invoices',          SalesInvoiceViewSet,    basename='invoices
 router.register(r'packaging-slips',   PackagingSlipViewSet,   basename='packaging-slips')
 router.register(r'delivery-challans', DeliveryChallanViewSet, basename='delivery-challans')
 router.register(r'back-orders',       BackOrderViewSet,       basename='back-orders')
+router.register(r'short-supplies',    ShortSupplyViewSet,     basename='short-supplies')
 
 urlpatterns = [
     path('', include(router.urls)),

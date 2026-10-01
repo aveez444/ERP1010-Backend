@@ -1,10 +1,12 @@
 # apps/field_service/models.py
 
 import uuid
+from decimal import Decimal
 from django.db import models, transaction
 from django.contrib.auth.models import User
 from django.utils import timezone
 from core.mixins import TenantModelMixin
+from apps.customers.models import Customer, CustomerPOC, clean_str_field
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -170,15 +172,28 @@ class ServiceContract(TenantModelMixin):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     contract_number = models.CharField(max_length=50, unique=True, blank=True)
 
-    # ── Source linkage ──
+    # ── Source linkage (Sales Order or Service OA) ──
     order = models.ForeignKey(
         'orders.Order', on_delete=models.CASCADE,
+        null=True, blank=True,
         related_name='service_contracts'
     )
     oa_line_item = models.ForeignKey(
         'orders.OALineItem', on_delete=models.PROTECT,
+        null=True, blank=True,
         related_name='service_contract',
         help_text='The specific OA line item (service row) this contract was spawned from'
+    )
+    service_oa = models.ForeignKey(
+        'ServiceOA', on_delete=models.CASCADE,
+        null=True, blank=True,
+        related_name='service_contracts'
+    )
+    service_oa_line_item = models.ForeignKey(
+        'ServiceOALineItem', on_delete=models.PROTECT,
+        null=True, blank=True,
+        related_name='service_contract',
+        help_text='The specific Service OA line item this contract was spawned from'
     )
     customer = models.ForeignKey(
         'customers.Customer', on_delete=models.CASCADE,
@@ -338,6 +353,13 @@ class ServiceTicket(TenantModelMixin):
     service_contract = models.ForeignKey(
         ServiceContract, on_delete=models.SET_NULL,
         null=True, blank=True, related_name='tickets'
+    )
+
+    # ── Optional Open Site linkage ──
+    open_site = models.ForeignKey(
+        'OpenSite', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='service_tickets',
+        help_text='Open site from dispatch that triggered this ticket'
     )
 
     # ── Customer & Location ──
@@ -850,3 +872,812 @@ class ServiceVisitPhoto(models.Model):
 
     def __str__(self):
         return f"Photo — {self.visit.visit_number} — {self.caption or 'untitled'}"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# OpenSite (Field Service Installation / Commissioning Site Tracking)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class OpenSite(TenantModelMixin):
+    """
+    Tracks customer sites where equipment has been dispatched and requires
+    future on-site engineering visits (installation, commissioning, PG test, etc.).
+    Multiple partial dispatches to the same customer/site roll up into one OpenSite.
+    """
+    STATUS_CHOICES = [
+        ('OPEN', 'Open (Awaiting Visit)'),
+        ('TICKET_RAISED', 'Service Ticket Raised'),
+        ('CLOSED', 'Closed'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    site_number = models.CharField(max_length=50, unique=True, blank=True)
+
+    customer = models.ForeignKey(
+        'customers.Customer',
+        on_delete=models.CASCADE,
+        related_name='open_sites'
+    )
+
+    site_name = models.CharField(
+        max_length=255, blank=True,
+        help_text='Friendly name for the site or plant (e.g. NTPC Dadri Unit 4)'
+    )
+    site_address = models.TextField(
+        help_text='Detailed plant / site delivery address'
+    )
+    site_city = models.CharField(max_length=100, blank=True)
+    region = models.CharField(
+        max_length=20, choices=REGION_CHOICES, default='WEST'
+    )
+
+    status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default='OPEN'
+    )
+
+    # ── Source Order & Dispatches ──
+    order = models.ForeignKey(
+        'orders.Order',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='open_sites'
+    )
+    primary_back_order = models.ForeignKey(
+        'logistics.BackOrder',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='primary_open_sites'
+    )
+    dispatches = models.ManyToManyField(
+        'logistics.BackOrder',
+        blank=True,
+        related_name='linked_open_sites'
+    )
+
+    # Aggregated list of dispatched systems / products across shipments
+    # e.g. [{"back_order_number": "BO-2026-0001", "description": "SWAS Panel", "quantity": 1, "unit": "NOS", "dispatched_date": "2026-09-29"}]
+    products_summary = models.JSONField(default=list, blank=True)
+
+    # ── Site Contact ──
+    contact_person = models.CharField(max_length=150, blank=True)
+    contact_phone = models.CharField(max_length=50, blank=True)
+    contact_email = models.EmailField(blank=True)
+
+    # ── Scheduling & Ticket Transition ──
+    target_visit_date = models.DateField(
+        null=True, blank=True,
+        help_text='Estimated date when customer site will be ready for visit'
+    )
+    linked_ticket = models.ForeignKey(
+        ServiceTicket,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='linked_open_sites',
+        help_text='Service ticket generated for on-site commissioning'
+    )
+
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='created_open_sites'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['tenant', 'status']),
+            models.Index(fields=['tenant', 'customer']),
+            models.Index(fields=['tenant', 'region']),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self.region and self.customer_id:
+            try:
+                self.region = self.customer.region or 'WEST'
+            except Exception:
+                pass
+
+        if not self.site_number:
+            with transaction.atomic():
+                last = (
+                    OpenSite.objects
+                    .select_for_update()
+                    .order_by('-created_at')
+                    .first()
+                )
+                number = 1
+                if last and last.site_number:
+                    try:
+                        number = int(last.site_number.split('-')[-1]) + 1
+                    except (IndexError, ValueError):
+                        number = 1
+                year = timezone.now().year
+                self.site_number = f"SITE-{year}-{number:04d}"
+
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.site_number} — {self.customer} ({self.site_city or self.region})"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ServiceRequirement (Parts / Instruments Needed Flagged on Service Visit)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceRequirement(TenantModelMixin):
+    """
+    Tracks items/spares/instruments discovered to be needed on-site during a
+    ServiceVisit, before they are actually supplied.
+    Manager reviews this requirement and decides:
+      - APPROVED_FREE: Covered under warranty/AMC (routes to logistics dispatch).
+      - APPROVED_BILLABLE: Auto-spawns a pre-filled ServiceEnquiry for quotation.
+      - REJECTED: Denied with reason.
+      - INFO_REQUESTED: Returned to engineer for clarification.
+    """
+    REQUIREMENT_TYPE_CHOICES = [
+        ('SPARE', 'Spare Part'),
+        ('CONSUMABLE', 'Consumable / Chemical / Gas'),
+        ('INSTRUMENT', 'Instrument / Analyzer Replacement'),
+        ('ACCESSORY', 'Accessory / Cable / Fitting'),
+        ('TOOL', 'Special Tooling'),
+    ]
+
+    URGENCY_CHOICES = [
+        ('LOW', 'Low'),
+        ('NORMAL', 'Normal'),
+        ('HIGH', 'High'),
+        ('CRITICAL', 'Critical / Plant Down'),
+    ]
+
+    SUGGESTED_COVERAGE_CHOICES = [
+        ('WARRANTY', 'Covered under Warranty'),
+        ('CONTRACT', 'Covered under AMC / Contract'),
+        ('BILLABLE', 'Billable to Customer'),
+    ]
+
+    STATUS_CHOICES = [
+        ('RAISED', 'Raised by Engineer'),
+        ('UNDER_REVIEW', 'Under Review'),
+        ('APPROVED_FREE', 'Approved (Free Supply)'),
+        ('APPROVED_BILLABLE', 'Approved (Billable)'),
+        ('REJECTED', 'Rejected'),
+        ('INFO_REQUESTED', 'More Info Requested'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    requirement_number = models.CharField(max_length=50, unique=True, blank=True)
+
+    visit = models.ForeignKey(
+        ServiceVisit, on_delete=models.CASCADE,
+        related_name='requirements'
+    )
+    ticket = models.ForeignKey(
+        ServiceTicket, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='requirements'
+    )
+
+    # ── Product linkage (optional for custom/third-party items) ──
+    product = models.ForeignKey(
+        'products.Product', on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='service_requirements'
+    )
+    part_no = models.CharField(max_length=100, blank=True)
+    description = models.CharField(max_length=255)
+    requirement_type = models.CharField(
+        max_length=30, choices=REQUIREMENT_TYPE_CHOICES, default='SPARE'
+    )
+
+    quantity = models.DecimalField(max_digits=10, decimal_places=2, default=1)
+    unit = models.CharField(max_length=50, default='NOS')
+    urgency = models.CharField(
+        max_length=20, choices=URGENCY_CHOICES, default='NORMAL'
+    )
+
+    reason = models.TextField(
+        blank=True, help_text="Why is this item needed on site? (e.g. glass electrode broken, zero drift)"
+    )
+    suggested_coverage = models.CharField(
+        max_length=30, choices=SUGGESTED_COVERAGE_CHOICES, default='BILLABLE'
+    )
+
+    status = models.CharField(
+        max_length=30, choices=STATUS_CHOICES, default='RAISED'
+    )
+
+    manager_decision = models.CharField(max_length=50, blank=True)
+    manager_notes = models.TextField(blank=True)
+    decided_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='decided_service_requirements'
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    # When approved as billable, auto-creates a ServiceEnquiry
+    created_service_enquiry = models.ForeignKey(
+        'ServiceEnquiry', on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='spawned_from_requirements'
+    )
+
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='raised_service_requirements'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['tenant', 'status']),
+            models.Index(fields=['tenant', 'visit']),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self.ticket_id and self.visit_id:
+            try:
+                self.ticket = self.visit.ticket
+            except Exception:
+                pass
+
+        if not self.requirement_number:
+            with transaction.atomic():
+                last = (
+                    ServiceRequirement.objects
+                    .select_for_update()
+                    .filter(tenant=self.tenant)
+                    .order_by('-created_at')
+                    .first()
+                )
+                number = 1
+                if last and last.requirement_number:
+                    try:
+                        number = int(last.requirement_number.split('-')[-1]) + 1
+                    except (IndexError, ValueError):
+                        number = 1
+                year = timezone.now().year
+                self.requirement_number = f"REQ-{year}-{number:04d}"
+
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.requirement_number} — {self.description} ({self.get_status_display()})"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ServiceEnquiry (Dedicated Service Intake & Opportunity Model)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceEnquiry(TenantModelMixin):
+    """
+    Dedicated Enquiry model for Field Service operations, AMC renewals,
+    breakdown repairs, and spares requirements raised from on-site visits.
+    Parallel to enquiries.Enquiry but domain-specific.
+    """
+    ORIGIN_CHOICES = [
+        ('DIRECT', 'Direct Customer Request'),
+        ('VISIT_REQUIREMENT', 'Raised from Site Visit Requirement'),
+        ('CONTRACT_RENEWAL', 'Contract Renewal'),
+    ]
+
+    PRIORITY_CHOICES = [
+        ('LOW', 'Low'),
+        ('MEDIUM', 'Medium'),
+        ('HIGH', 'High'),
+        ('CRITICAL', 'Critical'),
+    ]
+
+    STATUS_CHOICES = [
+        ('NEW', 'New Enquiry'),
+        ('QUOTED', 'Quoted'),
+        ('UNDER_REVIEW', 'Under Review'),
+        ('PO_RECEIVED', 'PO Received'),
+        ('CLOSED', 'Closed'),
+        ('LOST', 'Lost'),
+        ('REGRET', 'Regret'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    enquiry_number = models.CharField(max_length=50, unique=True, blank=True)
+    enquiry_date = models.DateField(default=timezone.localdate)
+
+    customer = models.ForeignKey(
+        Customer, on_delete=models.CASCADE,
+        related_name='service_enquiries'
+    )
+    poc = models.ForeignKey(
+        CustomerPOC, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='service_enquiries'
+    )
+    poc_name = models.CharField(max_length=255, blank=True)
+    poc_email = models.EmailField(blank=True)
+    poc_phone = models.CharField(max_length=50, blank=True)
+    poc_designation = models.CharField(max_length=255, blank=True)
+
+    subject = models.CharField(max_length=255)
+    origin = models.CharField(
+        max_length=30, choices=ORIGIN_CHOICES, default='DIRECT'
+    )
+
+    # ── Operational Parent Linkages ──
+    linked_ticket = models.ForeignKey(
+        ServiceTicket, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='service_enquiries'
+    )
+    linked_visit = models.ForeignKey(
+        ServiceVisit, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='service_enquiries'
+    )
+    linked_contract = models.ForeignKey(
+        ServiceContract, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='renewal_enquiries'
+    )
+    linked_requirement = models.ForeignKey(
+        ServiceRequirement, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='service_enquiries'
+    )
+
+    service_type = models.CharField(
+        max_length=30, choices=SERVICE_TYPE_CHOICES, default='AMC'
+    )
+
+    # ── Site / Plant Location ──
+    site_address = models.TextField(blank=True)
+    site_city = models.CharField(max_length=100, blank=True)
+    region = models.CharField(
+        max_length=20, choices=REGION_CHOICES, default='WEST'
+    )
+
+    # List of analyzer tags or instruments covered: [{"tag": "pH-101", "name": "pH Meter"}]
+    instruments_covered = models.JSONField(default=list, blank=True)
+
+    scope_of_work = models.TextField(blank=True)
+    priority = models.CharField(
+        max_length=20, choices=PRIORITY_CHOICES, default='MEDIUM'
+    )
+    status = models.CharField(
+        max_length=30, choices=STATUS_CHOICES, default='NEW'
+    )
+
+    assigned_to = models.ForeignKey(
+        User, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='assigned_service_enquiries'
+    )
+
+    due_date = models.DateField(null=True, blank=True)
+    estimated_value = models.DecimalField(
+        max_digits=15, decimal_places=2, null=True, blank=True
+    )
+    currency = models.CharField(max_length=10, default='INR')
+
+    rejection_reason = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
+
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='created_service_enquiries'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['tenant', 'status']),
+            models.Index(fields=['tenant', 'customer']),
+            models.Index(fields=['tenant', 'region']),
+            models.Index(fields=['tenant', 'origin']),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self.region and self.customer_id:
+            try:
+                self.region = self.customer.region or 'WEST'
+            except Exception:
+                pass
+
+        if not self.enquiry_number:
+            with transaction.atomic():
+                last = (
+                    ServiceEnquiry.objects
+                    .select_for_update()
+                    .filter(tenant=self.tenant)
+                    .order_by('-created_at')
+                    .first()
+                )
+                number = 1
+                if last and last.enquiry_number:
+                    try:
+                        number = int(last.enquiry_number.split('-')[-1]) + 1
+                    except (IndexError, ValueError):
+                        number = 1
+                year = timezone.now().year
+                self.enquiry_number = f"SENQ-{year}-{number:04d}"
+
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.enquiry_number} — {self.customer} ({self.subject})"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ServiceQuotation & ServiceQuotationLineItem
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceQuotation(TenantModelMixin):
+    """
+    Dedicated Service Quotation supporting:
+      1. Service line items (man-days, visits, calibration, AMC period)
+      2. Spares / consumable product lines in the same document.
+    Includes manager review/approval workflow, client negotiations, and PO capture.
+    """
+    REVIEW_STATUS_CHOICES = [
+        ('UNDER_REVIEW', 'Under Review'),
+        ('APPROVED', 'Approved'),
+        ('REJECTED', 'Rejected'),
+    ]
+
+    VISIBILITY_CHOICES = [
+        ('INTERNAL', 'Internal Only'),
+        ('EXTERNAL', 'External / Client Visible'),
+    ]
+
+    CLIENT_STATUS_CHOICES = [
+        ('DRAFT', 'Draft'),
+        ('SENT', 'Sent to Customer'),
+        ('UNDER_NEGOTIATION', 'Under Negotiation'),
+        ('ACCEPTED', 'Accepted'),
+        ('REJECTED_BY_CLIENT', 'Rejected by Client'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    quotation_number = models.CharField(max_length=50, unique=True, blank=True)
+
+    enquiry = models.ForeignKey(
+        ServiceEnquiry, on_delete=models.CASCADE,
+        related_name='quotations'
+    )
+
+    quotation_date = models.DateField(default=timezone.localdate)
+    valid_till_date = models.DateField(null=True, blank=True)
+
+    # ── PO Capture ──
+    po_number = models.CharField(max_length=100, blank=True)
+    po_date = models.DateField(null=True, blank=True)
+    po_attachment = models.FileField(
+        upload_to="service_quotation_po_files/", null=True, blank=True,
+        help_text="Customer PO document file"
+    )
+
+    # ── Workflow statuses ──
+    review_status = models.CharField(
+        max_length=20, choices=REVIEW_STATUS_CHOICES, default='UNDER_REVIEW'
+    )
+    visibility = models.CharField(
+        max_length=20, choices=VISIBILITY_CHOICES, default='INTERNAL'
+    )
+    client_status = models.CharField(
+        max_length=30, choices=CLIENT_STATUS_CHOICES, default='DRAFT'
+    )
+
+    manager_remark = models.TextField(blank=True)
+    rejected_at = models.DateTimeField(null=True, blank=True)
+
+    currency = models.CharField(max_length=10, default='INR')
+    exchange_rate = models.DecimalField(max_digits=10, decimal_places=4, default=1)
+
+    service_total = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    spare_total = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    tax_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    grand_total = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+
+    # Commercial & Scope details
+    commercial_terms = models.JSONField(default=dict, blank=True)
+    scope_of_work = models.TextField(blank=True)
+    exclusions = models.TextField(blank=True)
+    payment_terms = models.TextField(blank=True)
+    warranty_terms = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
+
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='created_service_quotations'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['tenant', 'review_status']),
+            models.Index(fields=['tenant', 'client_status']),
+            models.Index(fields=['tenant', 'enquiry']),
+        ]
+
+    def recalculate_totals(self):
+        """Calculates service_total, spare_total, tax_amount, and grand_total from line items."""
+        s_total = Decimal('0')
+        p_total = Decimal('0')
+        tax = Decimal('0')
+        for item in self.line_items.all():
+            if item.line_type == 'SERVICE':
+                s_total += Decimal(str(item.line_total or 0))
+            else:
+                p_total += Decimal(str(item.line_total or 0))
+            tax += Decimal(str(item.tax_amount or 0))
+
+        self.service_total = s_total
+        self.spare_total = p_total
+        self.tax_amount = tax
+        self.grand_total = s_total + p_total + tax
+        self.save(update_fields=['service_total', 'spare_total', 'tax_amount', 'grand_total'])
+
+    def save(self, *args, **kwargs):
+        if not self.quotation_number:
+            with transaction.atomic():
+                last = (
+                    ServiceQuotation.objects
+                    .select_for_update()
+                    .filter(tenant=self.tenant)
+                    .order_by('-created_at')
+                    .first()
+                )
+                number = 1
+                if last and last.quotation_number:
+                    try:
+                        number = int(last.quotation_number.split('-')[-1]) + 1
+                    except (IndexError, ValueError):
+                        number = 1
+                year = timezone.now().year
+                self.quotation_number = f"SQT-{year}-{number:04d}"
+
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.quotation_number} — {self.enquiry.customer}"
+
+
+class ServiceQuotationLineItem(models.Model):
+    LINE_TYPE_CHOICES = [
+        ('SERVICE', 'Service Line (Man-days / Visits / AMC)'),
+        ('PRODUCT_SPARE', 'Product / Spare / Consumable'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    quotation = models.ForeignKey(
+        ServiceQuotation, on_delete=models.CASCADE,
+        related_name='line_items'
+    )
+    line_type = models.CharField(
+        max_length=20, choices=LINE_TYPE_CHOICES, default='SERVICE'
+    )
+
+    # ── Service-specific details ──
+    service_type = models.CharField(
+        max_length=30, choices=SERVICE_TYPE_CHOICES, blank=True
+    )
+    billing_unit = models.CharField(
+        max_length=30, choices=BILLING_UNIT_CHOICES, blank=True
+    )
+    billing_frequency = models.CharField(
+        max_length=30, choices=BILLING_FREQUENCY_CHOICES, default='ONE_TIME'
+    )
+    man_days = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0,
+        help_text='Entitled man-days for this service line'
+    )
+    instruments_covered = models.JSONField(default=list, blank=True)
+    sac_code = models.CharField(max_length=50, blank=True)
+
+    # ── Product/Spare-specific details ──
+    product = models.ForeignKey(
+        'products.Product', on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='service_quote_items'
+    )
+    part_no = models.CharField(max_length=100, blank=True)
+    hsn_code = models.CharField(max_length=50, blank=True)
+
+    # ── Common item fields ──
+    item_name = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    quantity = models.DecimalField(max_digits=10, decimal_places=2, default=1)
+    unit = models.CharField(max_length=50, default='NOS')
+    unit_price = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    tax_percent = models.DecimalField(max_digits=5, decimal_places=2, default=18.0)
+    tax_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    line_total = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+
+    class Meta:
+        ordering = ['id']
+
+    def save(self, *args, **kwargs):
+        if self.quantity is not None:
+            self.quantity = abs(self.quantity)
+        if self.unit_price is not None:
+            self.unit_price = abs(self.unit_price)
+
+        base = Decimal(str(self.quantity or 0)) * Decimal(str(self.unit_price or 0))
+        self.tax_amount = base * (Decimal(str(self.tax_percent or 0)) / Decimal('100'))
+        self.line_total = base
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.item_name} ({self.get_line_type_display()}) × {self.quantity}"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ServiceOA (Service Order Acknowledgement) & ServiceOALineItem
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceOA(TenantModelMixin):
+    """
+    Dedicated Service Order Acknowledgement created from an approved ServiceQuotation.
+    On confirmation/sharing, explicitly creates ServiceContract records for each
+    service line item (eliminating heuristic keyword guessing from signals).
+    """
+    STATUS_CHOICES = [
+        ('PENDING', 'Pending Review'),
+        ('DRAFT', 'Draft'),
+        ('CONFIRMED', 'Confirmed (Contracts Created)'),
+        ('CANCELLED', 'Cancelled'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    soa_number = models.CharField(max_length=50, unique=True, blank=True)
+
+    quotation = models.OneToOneField(
+        ServiceQuotation, on_delete=models.CASCADE,
+        related_name='soa'
+    )
+    customer = models.ForeignKey(
+        Customer, on_delete=models.CASCADE,
+        related_name='service_oas'
+    )
+
+    po_number = models.CharField(max_length=100, blank=True)
+    po_date = models.DateField(null=True, blank=True)
+    po_attachment = models.FileField(
+        upload_to="service_oa_po_files/", null=True, blank=True
+    )
+
+    billing_snapshot = models.JSONField(default=dict, blank=True)
+    shipping_snapshot = models.JSONField(default=dict, blank=True)
+
+    currency = models.CharField(max_length=10, default='INR')
+    exchange_rate = models.DecimalField(max_digits=12, decimal_places=4, default=1)
+
+    service_total = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    spare_total = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    tax_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    grand_total = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+
+    status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default='PENDING'
+    )
+    is_cancelled = models.BooleanField(default=False)
+    cancellation_reason = models.TextField(blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    notes = models.TextField(blank=True)
+
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='created_service_oas'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['tenant', 'status']),
+            models.Index(fields=['tenant', 'customer']),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self.soa_number:
+            with transaction.atomic():
+                last = (
+                    ServiceOA.objects
+                    .select_for_update()
+                    .filter(tenant=self.tenant)
+                    .order_by('-created_at')
+                    .first()
+                )
+                number = 1
+                if last and last.soa_number:
+                    try:
+                        number = int(last.soa_number.split('-')[-1]) + 1
+                    except (IndexError, ValueError):
+                        number = 1
+                year = timezone.now().year
+                self.soa_number = f"SOA-{year}-{number:04d}"
+
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.soa_number} — {self.customer}"
+
+
+class ServiceOALineItem(models.Model):
+    LINE_TYPE_CHOICES = [
+        ('SERVICE', 'Service Line'),
+        ('PRODUCT_SPARE', 'Product / Spare'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    soa = models.ForeignKey(
+        ServiceOA, on_delete=models.CASCADE,
+        related_name='line_items'
+    )
+    quotation_line_item = models.ForeignKey(
+        ServiceQuotationLineItem, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='soa_line_items'
+    )
+    line_type = models.CharField(
+        max_length=20, choices=LINE_TYPE_CHOICES, default='SERVICE'
+    )
+
+    # ── Service Details ──
+    service_type = models.CharField(max_length=30, blank=True)
+    billing_unit = models.CharField(max_length=30, blank=True)
+    billing_frequency = models.CharField(max_length=30, default='ONE_TIME')
+    man_days = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    instruments_covered = models.JSONField(default=list, blank=True)
+    sac_code = models.CharField(max_length=50, blank=True)
+
+    # ── Product / Spare Details ──
+    product = models.ForeignKey(
+        'products.Product', on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='service_oa_items'
+    )
+    part_no = models.CharField(max_length=100, blank=True)
+    hsn_code = models.CharField(max_length=50, blank=True)
+
+    # ── Item Details ──
+    item_name = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    quantity = models.DecimalField(max_digits=10, decimal_places=2, default=1)
+    unit = models.CharField(max_length=50, default='NOS')
+    unit_price = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    tax_percent = models.DecimalField(max_digits=5, decimal_places=2, default=18.0)
+    tax_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    line_total = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+
+    class Meta:
+        ordering = ['id']
+
+    def save(self, *args, **kwargs):
+        if self.quantity is not None:
+            self.quantity = abs(self.quantity)
+        if self.unit_price is not None:
+            self.unit_price = abs(self.unit_price)
+
+        base = Decimal(str(self.quantity or 0)) * Decimal(str(self.unit_price or 0))
+        self.tax_amount = base * (Decimal(str(self.tax_percent or 0)) / Decimal('100'))
+        self.line_total = base
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.item_name} ({self.get_line_type_display()}) × {self.quantity}"
+
+
