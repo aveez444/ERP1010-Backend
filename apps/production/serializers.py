@@ -139,14 +139,21 @@ class RaiseHoldSerializer(serializers.Serializer):
 
 class ProductionOperationSerializer(serializers.ModelSerializer):
     work_center_name = serializers.CharField(source='work_center.name', read_only=True)
+    production_order_number = serializers.CharField(source='production_order.production_order_number', read_only=True)
+    item_name = serializers.CharField(source='production_order.item.name', read_only=True)
+    unit_serial = serializers.CharField(source='production_order.unit_serial', read_only=True)
+    project_number = serializers.CharField(source='production_order.project.project_number', read_only=True)
+    depends_on_name = serializers.CharField(source='depends_on.name', read_only=True)
+    depends_on_status = serializers.CharField(source='depends_on.status', read_only=True)
     open_hold = serializers.SerializerMethodField()
     log_entries = OperationLogEntrySerializer(many=True, read_only=True)
 
     class Meta:
         model = ProductionOperation
         fields = [
-            'id', 'production_order', 'routing_step', 'sequence', 'name',
-            'work_center', 'work_center_name', 'depends_on', 'status',
+            'id', 'production_order', 'production_order_number', 'item_name', 'unit_serial', 'project_number',
+            'routing_step', 'sequence', 'name',
+            'work_center', 'work_center_name', 'depends_on', 'depends_on_name', 'depends_on_status', 'status',
             'planned_qty', 'completed_qty', 'rejected_qty',
             'planned_hours', 'actual_hours',
             'planned_start', 'planned_end', 'actual_start', 'actual_end',
