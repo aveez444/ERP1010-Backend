@@ -23,4 +23,8 @@ class Command(BaseCommand):
         except Tenant.DoesNotExist:
             raise CommandError(f'No tenant with subdomain "{opts["tenant"]}"')
         initialize_finance(tenant, None, company_state=opts['state'], company_gstin=opts['gstin'])
-        self.stdout.write(self.style.SUCCESS(f'Finance initialised for {tenant.company_name}'))
+        from apps.finance.erp_link import after_setup
+        r = after_setup(tenant)
+        self.stdout.write(self.style.SUCCESS(f'Finance initialised for {tenant.company_name}: '
+                                             f'{r["customers"]} customers and {r["vendors"]} vendors linked, '
+                                             f'{r["posted"]} waiting ERP documents posted'))

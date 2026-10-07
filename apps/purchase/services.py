@@ -56,10 +56,12 @@ def three_way_match(invoice):
             f"(diff: {abs(invoice_amount - po_value)})"
         )
 
-    if grn and abs(invoice_amount - grn_value) > TOLERANCE:
+    # GRN value is quantity x unit cost (before GST), so it is compared with the bill's amount before tax.
+    invoice_taxable = invoice.amount
+    if grn and abs(invoice_taxable - grn_value) > TOLERANCE:
         discrepancies.append(
-            f"Invoice amount {invoice_amount} differs from GRN accepted value {grn_value} "
-            f"(diff: {abs(invoice_amount - grn_value)})"
+            f"Invoice amount before tax {invoice_taxable} differs from GRN accepted value {grn_value} "
+            f"(diff: {abs(invoice_taxable - grn_value)})"
         )
 
     matched = len(discrepancies) == 0

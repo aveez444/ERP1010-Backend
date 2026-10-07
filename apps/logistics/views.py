@@ -393,7 +393,12 @@ class SalesInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
         # Update order invoice status
         _update_order_invoice_status(invoice.order)
 
-        return Response({'message': 'Invoice confirmed successfully.'})
+        # Finance: book the Sales voucher (queued with the reason if Finance cannot post it yet)
+        from apps.finance import erp_link
+        doc = erp_link.notify(erp_link.on_sales_invoice_confirmed, invoice, request.user)
+
+        return Response({'message': 'Invoice confirmed successfully.',
+                         'finance': {'status': doc.status, 'note': doc.error} if doc else None})
 
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None):
@@ -406,6 +411,11 @@ class SalesInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
                 raise PermissionDenied(
                     'Only managers can cancel a confirmed invoice.'
                 )
+
+        # Finance: reverse the Sales voucher first. If it cannot be reversed (a receipt is settled against
+        # this bill) the cancel stops here with the reason, so the books and the ERP never disagree.
+        from apps.finance import erp_link
+        erp_link.on_sales_invoice_cancelled(invoice, request.user, f'Invoice {invoice.invoice_number} cancelled in Logistics')
 
         invoice.status = 'CANCELLED'
         invoice.save(update_fields=['status'])

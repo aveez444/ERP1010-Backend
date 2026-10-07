@@ -275,13 +275,16 @@ def _sum_by_ledger(qs):
     }
 
 
-def compute_balances(tenant, from_date, to_date, ledgers=None):
+def compute_balances(tenant, from_date, to_date, ledgers=None, entry_q=None, openings=True):
     """
     {ledger_id: {'opening', 'debit', 'credit', 'closing'}} — signed, debit positive.
 
     Balance-sheet ledgers: opening balance + every entry before from_date.
     Income/expense ledgers: only entries since the start of from_date's financial year.
     Profit & Loss A/c additionally carries the net result of all earlier years.
+
+    entry_q narrows the entries (e.g. one branch or one tag); openings=False leaves out the
+    ledgers' opening balances (they belong to the head office, not to a branch).
     """
     if ledgers is None:
         ledgers = list(Ledger.objects.filter(tenant=tenant).select_related('group'))
@@ -291,6 +294,8 @@ def compute_balances(tenant, from_date, to_date, ledgers=None):
         fy_start = fy.start_date
 
     entries = LedgerEntry.objects.filter(tenant=tenant)
+    if entry_q is not None:
+        entries = entries.filter(entry_q)
     before_bs = _sum_by_ledger(entries.filter(entry_date__lt=from_date, ledger__nature__in=BS_NATURES))
     before_pl = _sum_by_ledger(entries.filter(entry_date__gte=fy_start, entry_date__lt=from_date,
                                               ledger__nature__in=PL_NATURES))
@@ -303,7 +308,7 @@ def compute_balances(tenant, from_date, to_date, ledgers=None):
     result = {}
     for ledger in ledgers:
         b_dr, b_cr = (before_pl if ledger.nature in PL_NATURES else before_bs).get(ledger.id, (ZERO, ZERO))
-        opening = signed_opening(ledger) + b_dr - b_cr
+        opening = (signed_opening(ledger) if openings else ZERO) + b_dr - b_cr
         if ledger.id == pl_ledger_id:
             opening += prior_result
         dr, cr = during.get(ledger.id, (ZERO, ZERO))
@@ -491,6 +496,36 @@ def _cash_rules(voucher, lines, errors):
                                   f'{inr(balance)}, this voucher pays out {inr(-net)}.')
 
 
+def _control_rules(voucher, lines, errors):
+    """Phase 2 controls a manager can switch on: ITC-at-risk payment hold and customer credit limits."""
+    settings = get_settings(voucher.tenant)
+    t = voucher.voucher_type
+    if t == VoucherType.PAYMENT and settings.itc_hold_mode == 'HOLD':
+        from .itc import payment_check
+        paid = defaultdict(lambda: ZERO)
+        for l in lines:
+            if l.side == Side.DR and l.ledger.kind == LedgerKind.VENDOR:
+                paid[l.ledger] += money(l.amount)
+        for vendor, amount in paid.items():
+            chk = payment_check(voucher.tenant, vendor, amount, voucher.voucher_date)
+            if chk['blocked']:
+                errors.append(chk['message'] + ' (GST credit hold is on in Finance Settings.)')
+    if settings.inventory_enabled and settings.negative_stock_mode == 'BLOCK':
+        from .inventory import stock_shortfalls
+        for msg in stock_shortfalls(voucher):
+            errors.append(msg + ' (Selling more than is in stock is blocked in Finance Settings.)')
+    if t == VoucherType.SALES and settings.credit_limit_mode == 'BLOCK':
+        from .collect import credit_check
+        billed = defaultdict(lambda: ZERO)
+        for l in lines:
+            if l.side == Side.DR and l.ledger.kind == LedgerKind.CUSTOMER and l.ledger.credit_limit is not None:
+                billed[l.ledger] += money(l.amount)
+        for customer, amount in billed.items():
+            chk = credit_check(voucher.tenant, customer, amount)
+            if chk['blocked']:
+                errors.append(chk['message'])
+
+
 def validate_voucher(voucher, lines=None, *, business_rules=True):
     """Raises ValidationError({'detail', 'errors'}) listing every problem found."""
     lines = lines if lines is not None else list(voucher.lines.select_related('ledger', 'cost_centre'))
@@ -520,12 +555,21 @@ def validate_voucher(voucher, lines=None, *, business_rules=True):
     except ValidationError as exc:
         errors.append(exc.detail['detail'])
 
+    if voucher.branch_id and (voucher.branch.tenant_id != voucher.tenant_id or not voucher.branch.is_active):
+        errors.append('Choose an active branch of this company.')
+    if business_rules and (voucher.entry_meta or {}).get('mode'):
+        # Required tags are enforced on vouchers typed on the entry screen, not on system journals.
+        from .dimensions import tag_errors
+        errors.extend(tag_errors(voucher, lines))
+
     if business_rules and not errors:
         _type_rules(voucher, lines, errors)
     if business_rules and not errors:
         _bill_rules(voucher, lines, errors)
     if business_rules and not errors:
         _cash_rules(voucher, lines, errors)
+    if business_rules and not errors:
+        _control_rules(voucher, lines, errors)
 
     if errors:
         fail(errors[0], errors)
@@ -545,18 +589,24 @@ def refresh_totals(voucher):
 
 
 def needs_approval(voucher):
-    rule = ApprovalRule.objects.filter(tenant=voucher.tenant, voucher_type=voucher.voucher_type).first()
-    return bool(rule and rule.is_active and voucher.amount >= rule.min_amount)
+    from .access import required_levels
+    return bool(required_levels(voucher))
 
 
-def next_voucher_number(tenant, voucher_type, fy):
+def next_voucher_number(tenant, voucher_type, fy, branch=None):
+    """
+    Head office: SAL/26-27/00001. A branch with its own series: SALMUM/2627/0001 — kept within
+    16 characters because GST invoice numbers may not be longer.
+    """
+    own = bool(branch and branch.own_series)
     series, _ = VoucherSeries.objects.select_for_update().get_or_create(
-        tenant=tenant, voucher_type=voucher_type, financial_year=fy,
-        defaults={'prefix': VOUCHER_PREFIX[voucher_type]},
+        tenant=tenant, voucher_type=voucher_type, financial_year=fy, branch=branch if own else None,
+        defaults={'prefix': VOUCHER_PREFIX[voucher_type] + (branch.code if own else ''), 'padding': 4 if own else 5},
     )
     number = series.next_number
     VoucherSeries.objects.filter(pk=series.pk).update(next_number=F('next_number') + 1)
-    return f'{series.prefix}/{fy.short_name}/{str(number).zfill(series.padding)}'
+    year = fy.short_name.replace('-', '') if series.branch_id else fy.short_name
+    return f'{series.prefix}/{year}/{str(number).zfill(series.padding)}'
 
 
 def _lock(voucher):
@@ -567,6 +617,8 @@ def _post(voucher, user):
     """The only function that writes LedgerEntry rows."""
     fy = assert_date_open(voucher.tenant, voucher.voucher_date)
     lines = list(voucher.lines.select_related('ledger'))
+    from .dimensions import line_tags
+    fc = lambda l: (money(l.fc_amount) if l.side == Side.DR else -money(l.fc_amount)) if (voucher.currency_id and l.fc_amount) else None
     LedgerEntry.objects.bulk_create([
         LedgerEntry(
             tenant=voucher.tenant, voucher=voucher, voucher_line=l, ledger=l.ledger,
@@ -577,29 +629,47 @@ def _post(voucher, user):
             bill_type=l.bill_type if l.ledger.is_bill_wise else '',
             bill_reference=l.bill_reference if l.ledger.is_bill_wise else '',
             bill_due_date=l.bill_due_date if l.ledger.is_bill_wise else None,
+            currency_id=voucher.currency_id if fc(l) is not None else None, fc_amount=fc(l),
+            branch_id=voucher.branch_id, tags=line_tags(voucher, l),
         ) for l in lines
     ])
-    voucher.voucher_number = next_voucher_number(voucher.tenant, voucher.voucher_type, fy)
+    from .chain import seal_pending
+    seal_pending(voucher.tenant)          # tamper-evident: the new entries join the hash chain in this transaction
+    voucher.voucher_number = next_voucher_number(voucher.tenant, voucher.voucher_type, fy, voucher.branch)
     voucher.financial_year = fy
     voucher.status = VoucherStatus.POSTED
     voucher.posted_by, voucher.posted_at = user, timezone.now()
     voucher.save(update_fields=['voucher_number', 'financial_year', 'status', 'posted_by', 'posted_at', 'updated_at'])
     audit(voucher.tenant, user, 'POST', 'Voucher', voucher.id, voucher.voucher_number, amount=str(voucher.amount))
+    from .tds import record_from_voucher
+    record_from_voucher(voucher)
+    from .inventory import record_from_voucher as record_stock
+    record_stock(voucher)
+    from .webhooks import emit
+    emit(voucher.tenant, 'voucher.posted', voucher=voucher)
+    from .erp_link import after_post
+    after_post(voucher)                   # ERP: a settled vendor bill shows as paid in Purchase
     return voucher
 
 
 @transaction.atomic
-def submit_voucher(voucher, user):
+def submit_voucher(voucher, user, *, check_limits=True):
+    """check_limits=False is used for ERP documents (already approved in their own module); approval rules still apply."""
     v = _lock(voucher)
     if not v.is_editable:
         fail(f'Only draft or rejected vouchers can be submitted. This one is {v.get_status_display().lower()}.')
     refresh_totals(v)
+    if check_limits:
+        from .access import check_voucher_limits
+        check_voucher_limits(v, user)
     validate_voucher(v)
     v.submitted_at = timezone.now()
     if needs_approval(v):
-        v.status, v.reject_reason = VoucherStatus.PENDING_APPROVAL, ''
-        v.save(update_fields=['status', 'reject_reason', 'submitted_at', 'updated_at'])
+        v.status, v.reject_reason, v.approval_level = VoucherStatus.PENDING_APPROVAL, '', 0
+        v.save(update_fields=['status', 'reject_reason', 'approval_level', 'submitted_at', 'updated_at'])
         audit(v.tenant, user, 'SUBMIT', 'Voucher', v.id, f'{v.get_voucher_type_display()} {inr(v.amount)}')
+        from .webhooks import emit
+        emit(v.tenant, 'voucher.awaiting_approval', voucher=v)
         return v
     v.save(update_fields=['submitted_at'])
     return _post(v, user)
@@ -610,12 +680,20 @@ def approve_voucher(voucher, user):
     v = _lock(voucher)
     if v.status != VoucherStatus.PENDING_APPROVAL:
         fail('Only vouchers waiting for approval can be approved.')
-    if v.created_by_id == user.id:
-        raise PermissionDenied('You cannot approve a voucher you created. Another manager must approve it.')
+    from .access import assert_can_approve, required_levels
+    from .models_ext import VoucherApproval
+    spec = assert_can_approve(v, user)
     validate_voucher(v)
+    levels = required_levels(v)
+    level_no = spec['level'] if spec else 1
+    VoucherApproval.objects.create(tenant=v.tenant, voucher=v, level=level_no, user=user, decision='APPROVED')
+    v.approval_level += 1
     v.approved_by, v.approved_at = user, timezone.now()
-    v.save(update_fields=['approved_by', 'approved_at'])
-    audit(v.tenant, user, 'APPROVE', 'Voucher', v.id, f'{v.get_voucher_type_display()} {inr(v.amount)}')
+    v.save(update_fields=['approval_level', 'approved_by', 'approved_at'])
+    step_text = f' (step {v.approval_level} of {len(levels)})' if len(levels) > 1 else ''
+    audit(v.tenant, user, 'APPROVE', 'Voucher', v.id, f'{v.get_voucher_type_display()} {inr(v.amount)}{step_text}')
+    if v.approval_level < len(levels):
+        return v
     return _post(v, user)
 
 
@@ -626,9 +704,14 @@ def reject_voucher(voucher, user, reason):
         fail('Only vouchers waiting for approval can be rejected.')
     if not (reason or '').strip():
         fail('Give a reason so the person who entered it knows what to fix.')
-    v.status, v.reject_reason = VoucherStatus.REJECTED, reason.strip()
-    v.save(update_fields=['status', 'reject_reason', 'updated_at'])
+    from .models_ext import VoucherApproval
+    VoucherApproval.objects.create(tenant=v.tenant, voucher=v, level=v.approval_level + 1, user=user,
+                                   decision='REJECTED', comment=reason.strip()[:300])
+    v.status, v.reject_reason, v.approval_level = VoucherStatus.REJECTED, reason.strip(), 0
+    v.save(update_fields=['status', 'reject_reason', 'approval_level', 'updated_at'])
     audit(v.tenant, user, 'REJECT', 'Voucher', v.id, f'{v.get_voucher_type_display()} {inr(v.amount)}', reason=reason)
+    from .webhooks import emit
+    emit(v.tenant, 'voucher.rejected', voucher=v)
     return v
 
 
@@ -647,6 +730,7 @@ def cancel_voucher(voucher, user, reason):
         settled = LedgerEntry.objects.filter(
             tenant=v.tenant, ledger=line.ledger, bill_reference=line.bill_reference,
             bill_type=BillType.AGST_REF, voucher__status=VoucherStatus.POSTED,
+            voucher__reversal_of__isnull=True,     # the reversal of a cancelled receipt does not settle anything
         ).select_related('voucher').first()
         if settled:
             fail(f'Bill "{line.bill_reference}" has {settled.voucher.voucher_number} settled against it. Cancel that voucher first.')
@@ -661,6 +745,7 @@ def cancel_voucher(voucher, user, reason):
         tenant=v.tenant, voucher_type=v.voucher_type, voucher_date=reversal_date,
         narration=f'Reversal of {v.voucher_number}: {reason.strip()}',
         reference_number=v.voucher_number, reversal_of=v, created_by=user, entry_mode=v.entry_mode,
+        currency_id=v.currency_id, exchange_rate=v.exchange_rate, branch_id=v.branch_id, tags=v.tags,
     )
     for l in v.lines.all():
         VoucherLine.objects.create(
@@ -668,394 +753,22 @@ def cancel_voucher(voucher, user, reason):
             side=Side.CR if l.side == Side.DR else Side.DR, amount=l.amount,
             cost_centre_id=l.cost_centre_id, narration=l.narration,
             bill_type=l.bill_type, bill_reference=l.bill_reference, bill_due_date=l.bill_due_date,
+            fc_amount=l.fc_amount, tags=l.tags,
         )
     refresh_totals(reversal)
     validate_voucher(reversal, business_rules=False)
     _post(reversal, user)
 
+    from .models_ext import TdsEntry
+    TdsEntry.objects.filter(voucher=v).update(is_cancelled=True)
+    from .models_p3 import Cheque, StockMovement
+    StockMovement.objects.filter(voucher=v).update(is_cancelled=True)
+    Cheque.objects.filter(voucher=v, status__in=['ISSUED', 'PRINTED']).update(
+        status='CANCELLED', note=f'Voucher cancelled: {reason.strip()}'[:200])
     v.status, v.cancel_reason = VoucherStatus.CANCELLED, reason.strip()
     v.cancelled_by, v.cancelled_at = user, timezone.now()
     v.save(update_fields=['status', 'cancel_reason', 'cancelled_by', 'cancelled_at', 'updated_at'])
     audit(v.tenant, user, 'CANCEL', 'Voucher', v.id, v.voucher_number, reason=reason, reversal=reversal.voucher_number)
+    from .webhooks import emit
+    emit(v.tenant, 'voucher.cancelled', voucher=v, reversal=reversal)
     return v, reversal
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Cross-Module Integration Services (Customer, Vendor, PO Advance, Invoices)
-# ─────────────────────────────────────────────────────────────────────────────
-
-@transaction.atomic
-def sync_customer_ledger(customer):
-    """
-    Auto-creates or updates the Sundry Debtor Ledger for a Customer.
-    Groups under 'Sundry Debtors' reserved group.
-    """
-    if not customer.tenant:
-        return None
-
-    settings = get_settings(customer.tenant)
-    if not settings.is_initialized:
-        initialize_finance(customer.tenant, getattr(customer, 'created_by', None))
-
-    debtors_group = AccountGroup.objects.filter(
-        tenant=customer.tenant, system_code='SUNDRY_DEBTORS'
-    ).first() or AccountGroup.objects.filter(
-        tenant=customer.tenant, name__icontains='Debtors'
-    ).first()
-
-    if not debtors_group:
-        return None
-
-    company_name = getattr(customer, 'company_name', None) or getattr(customer, 'name', 'Customer')
-    ledger_name = f"{company_name} (Customer)"
-    ledger = Ledger.objects.filter(tenant=customer.tenant, name=ledger_name).first()
-
-    gstin = str(getattr(customer, 'gstin', '') or '')[:15].upper()
-    pan = str(getattr(customer, 'pan', '') or '')[:10].upper()
-    state = str(getattr(customer, 'state', '') or '')[:100]
-
-    if not ledger:
-        ledger = Ledger.objects.create(
-            tenant=customer.tenant,
-            group=debtors_group,
-            name=ledger_name,
-            gstin=gstin,
-            pan=pan,
-            state=state,
-            address=f"{getattr(customer, 'address_line1', '') or ''} {getattr(customer, 'city', '') or ''}".strip(),
-            is_bill_wise=True,
-            credit_days=getattr(customer, 'credit_terms_days', 30) or 30,
-        )
-    else:
-        ledger.name = ledger_name
-        ledger.gstin = gstin
-        ledger.pan = pan
-        ledger.state = state
-        ledger.save()
-
-    return ledger
-
-
-@transaction.atomic
-def sync_vendor_ledger(vendor):
-    """
-    Auto-creates or updates the Sundry Creditor Ledger for a Vendor.
-    Groups under 'Sundry Creditors' reserved group.
-    """
-    if not vendor.tenant:
-        return None
-
-    settings = get_settings(vendor.tenant)
-    if not settings.is_initialized:
-        initialize_finance(vendor.tenant, getattr(vendor, 'created_by', None))
-
-    creditors_group = AccountGroup.objects.filter(
-        tenant=vendor.tenant, system_code='SUNDRY_CREDITORS'
-    ).first() or AccountGroup.objects.filter(
-        tenant=vendor.tenant, name__icontains='Creditors'
-    ).first()
-
-    if not creditors_group:
-        return None
-
-    vendor_name = getattr(vendor, 'name', None) or getattr(vendor, 'company_name', 'Vendor')
-    ledger_name = f"{vendor_name} (Vendor)"
-    ledger = Ledger.objects.filter(tenant=vendor.tenant, name=ledger_name).first()
-
-    gstin = str(getattr(vendor, 'gstin', '') or '')[:15].upper()
-    pan = str(getattr(vendor, 'pan', '') or '')[:10].upper()
-
-    state = ''
-    try:
-        primary_addr = vendor.addresses.filter(address_type='BILLING').first() or vendor.addresses.first()
-        if primary_addr:
-            state = primary_addr.state or ''
-    except Exception:
-        state = getattr(vendor, 'state', '') or ''
-
-    state = str(state)[:100]
-
-    if not ledger:
-        ledger = Ledger.objects.create(
-            tenant=vendor.tenant,
-            group=creditors_group,
-            name=ledger_name,
-            gstin=gstin,
-            pan=pan,
-            state=state,
-            address=f"{state}".strip(),
-            is_bill_wise=True,
-        )
-    else:
-        ledger.name = ledger_name
-        ledger.gstin = gstin
-        ledger.pan = pan
-        ledger.state = state
-        ledger.save()
-
-    return ledger
-
-
-def sync_all_existing_masters(tenant=None):
-    """Syncs all existing Customers and Vendors in DB into Chart of Accounts."""
-    from apps.customers.models import Customer
-    from apps.vendors.models import Vendor
-
-    cust_qs = Customer.objects.all()
-    vend_qs = Vendor.objects.all()
-
-    if tenant:
-        cust_qs = cust_qs.filter(tenant=tenant)
-        vend_qs = vend_qs.filter(tenant=tenant)
-
-    synced_cust = 0
-    synced_vend = 0
-
-    for c in cust_qs:
-        try:
-            sync_customer_ledger(c)
-            synced_cust += 1
-        except Exception as e:
-            print(f"Failed to sync customer {c}: {e}")
-
-    for v in vend_qs:
-        try:
-            sync_vendor_ledger(v)
-            synced_vend += 1
-        except Exception as e:
-            print(f"Failed to sync vendor {v}: {e}")
-
-    return synced_cust, synced_vend
-
-
-@transaction.atomic
-def create_po_advance_payment(po, bank_ledger_id, advance_amount, payment_mode='NEFT', reference_number='', user=None):
-    """
-    Generates a PAYMENT (F5) Advance Voucher for a Purchase Order (e.g. 20% PO Advance).
-    Debits Vendor Sundry Creditor with BillType.ADVANCE and credits Bank Account.
-    """
-    require_initialized(po.tenant)
-    vendor_ledger = sync_vendor_ledger(po.vendor)
-    if not vendor_ledger:
-        fail(f'Could not find or create ledger for vendor {po.vendor.company_name}')
-
-    bank_ledger = Ledger.objects.get(tenant=po.tenant, id=bank_ledger_id)
-    adv_amount = money(advance_amount)
-
-    voucher = Voucher.objects.create(
-        tenant=po.tenant,
-        voucher_type=VoucherType.PAYMENT,
-        voucher_date=timezone.localdate(),
-        party_ledger=vendor_ledger,
-        amount=adv_amount,
-        narration=f'PO Advance Payment ({money(po.total_amount)} total) for PO #{po.po_number}',
-        reference_number=reference_number or po.po_number,
-        payment_mode=payment_mode,
-        created_by=user,
-        entry_mode='account',
-    )
-
-    # Debit line (Vendor - ADVANCE)
-    VoucherLine.objects.create(
-        voucher=voucher,
-        line_no=1,
-        ledger=vendor_ledger,
-        side=Side.DR,
-        amount=adv_amount,
-        bill_type=BillType.ADVANCE,
-        bill_reference=f'ADV/{po.po_number}',
-        narration=f'Advance for PO #{po.po_number}',
-    )
-
-    # Credit line (Bank)
-    VoucherLine.objects.create(
-        voucher=voucher,
-        line_no=2,
-        ledger=bank_ledger,
-        side=Side.CR,
-        amount=adv_amount,
-        narration=f'Bank payment for PO #{po.po_number} Advance',
-    )
-
-    refresh_totals(voucher)
-    validate_voucher(voucher)
-    return submit_voucher(voucher, user)
-
-
-@transaction.atomic
-def post_sales_invoice_voucher(invoice, user=None):
-    """
-    Auto-posts a SALES (F8) Voucher when a Sales Invoice is issued.
-    Debits Customer Sundry Debtor (NEW_REF) and credits Sales Revenue & Output GST ledgers.
-    """
-    require_initialized(invoice.tenant)
-    customer_ledger = sync_customer_ledger(invoice.customer)
-    if not customer_ledger:
-        fail(f'Could not find or create ledger for customer {invoice.customer.company_name}')
-
-    settings = get_settings(invoice.tenant)
-    sales_ledger = settings.profit_loss_ledger or Ledger.objects.filter(
-        tenant=invoice.tenant, kind=LedgerKind.GENERAL, group__nature=Nature.INCOME
-    ).first()
-
-    if not sales_ledger:
-        fail('No Sales Revenue Ledger found in Chart of Accounts. Configure it in Finance → Settings.')
-
-    subtotal = money(invoice.subtotal_amount or invoice.total_amount)
-    tax_total = money(invoice.tax_amount)
-    grand_total = money(invoice.grand_total)
-
-    voucher = Voucher.objects.create(
-        tenant=invoice.tenant,
-        voucher_type=VoucherType.SALES,
-        voucher_date=invoice.invoice_date or timezone.localdate(),
-        party_ledger=customer_ledger,
-        amount=grand_total,
-        narration=f'Sales Invoice #{invoice.invoice_number} issued to {invoice.customer.company_name}',
-        reference_number=invoice.invoice_number,
-        created_by=user,
-        entry_mode='invoice',
-    )
-
-    line_idx = 1
-    # Line 1: Debit Customer (NEW_REF)
-    VoucherLine.objects.create(
-        voucher=voucher,
-        line_no=line_idx,
-        ledger=customer_ledger,
-        side=Side.DR,
-        amount=grand_total,
-        bill_type=BillType.NEW_REF,
-        bill_reference=invoice.invoice_number,
-        bill_due_date=invoice.due_date,
-        narration=f'Sales Invoice #{invoice.invoice_number}',
-    )
-    line_idx += 1
-
-    # Line 2: Credit Sales Revenue
-    VoucherLine.objects.create(
-        voucher=voucher,
-        line_no=line_idx,
-        ledger=sales_ledger,
-        side=Side.CR,
-        amount=subtotal,
-        narration=f'Sales Revenue for Inv #{invoice.invoice_number}',
-    )
-    line_idx += 1
-
-    # Line 3/4: Credit Output GST Ledgers if tax exists
-    if tax_total > 0:
-        cust_state = (invoice.customer.state or '').lower().strip()
-        comp_state = (settings.company_state or '').lower().strip()
-        is_intra = (cust_state == comp_state and cust_state != '')
-
-        if is_intra and settings.output_cgst_ledger and settings.output_sgst_ledger:
-            half_tax = money(tax_total / 2)
-            VoucherLine.objects.create(
-                voucher=voucher, line_no=line_idx, ledger=settings.output_cgst_ledger,
-                side=Side.CR, amount=half_tax, narration='Output CGST',
-            )
-            line_idx += 1
-            VoucherLine.objects.create(
-                voucher=voucher, line_no=line_idx, ledger=settings.output_sgst_ledger,
-                side=Side.CR, amount=tax_total - half_tax, narration='Output SGST',
-            )
-        elif settings.output_igst_ledger:
-            VoucherLine.objects.create(
-                voucher=voucher, line_no=line_idx, ledger=settings.output_igst_ledger,
-                side=Side.CR, amount=tax_total, narration='Output IGST',
-            )
-
-    refresh_totals(voucher)
-    validate_voucher(voucher)
-    return submit_voucher(voucher, user)
-
-
-@transaction.atomic
-def post_purchase_invoice_voucher(vendor_invoice, user=None):
-    """
-    Auto-posts a PURCHASE (F9) Voucher when a Vendor Bill / GRN is approved.
-    Debits Purchase/Inventory & Input GST ledgers, credits Vendor Sundry Creditor (NEW_REF).
-    """
-    require_initialized(vendor_invoice.tenant)
-    vendor_ledger = sync_vendor_ledger(vendor_invoice.vendor)
-    if not vendor_ledger:
-        fail(f'Could not find or create ledger for vendor {vendor_invoice.vendor.company_name}')
-
-    settings = get_settings(vendor_invoice.tenant)
-    purchase_ledger = Ledger.objects.filter(
-        tenant=vendor_invoice.tenant, kind=LedgerKind.GENERAL, group__nature=Nature.EXPENSE
-    ).first()
-
-    if not purchase_ledger:
-        fail('No Purchase/Expense Ledger found in Chart of Accounts.')
-
-    subtotal = money(vendor_invoice.sub_total or vendor_invoice.total_value)
-    tax_total = money(vendor_invoice.tax_amount)
-    grand_total = money(vendor_invoice.total_value)
-
-    voucher = Voucher.objects.create(
-        tenant=vendor_invoice.tenant,
-        voucher_type=VoucherType.PURCHASE,
-        voucher_date=vendor_invoice.invoice_date or timezone.localdate(),
-        party_ledger=vendor_ledger,
-        amount=grand_total,
-        narration=f'Vendor Bill #{vendor_invoice.invoice_number} approved for {vendor_invoice.vendor.company_name}',
-        reference_number=vendor_invoice.invoice_number,
-        created_by=user,
-        entry_mode='invoice',
-    )
-
-    line_idx = 1
-    # Line 1: Credit Vendor (NEW_REF)
-    VoucherLine.objects.create(
-        voucher=voucher,
-        line_no=line_idx,
-        ledger=vendor_ledger,
-        side=Side.CR,
-        amount=grand_total,
-        bill_type=BillType.NEW_REF,
-        bill_reference=vendor_invoice.invoice_number,
-        narration=f'Vendor Bill #{vendor_invoice.invoice_number}',
-    )
-    line_idx += 1
-
-    # Line 2: Debit Purchase / Inventory
-    VoucherLine.objects.create(
-        voucher=voucher,
-        line_no=line_idx,
-        ledger=purchase_ledger,
-        side=Side.DR,
-        amount=subtotal,
-        narration=f'Purchase Expense for Bill #{vendor_invoice.invoice_number}',
-    )
-    line_idx += 1
-
-    # Line 3/4: Debit Input GST Ledgers if tax exists
-    if tax_total > 0:
-        vend_state = (vendor_invoice.vendor.state or '').lower().strip()
-        comp_state = (settings.company_state or '').lower().strip()
-        is_intra = (vend_state == comp_state and vend_state != '')
-
-        if is_intra and settings.input_cgst_ledger and settings.input_sgst_ledger:
-            half_tax = money(tax_total / 2)
-            VoucherLine.objects.create(
-                voucher=voucher, line_no=line_idx, ledger=settings.input_cgst_ledger,
-                side=Side.DR, amount=half_tax, narration='Input CGST',
-            )
-            line_idx += 1
-            VoucherLine.objects.create(
-                voucher=voucher, line_no=line_idx, ledger=settings.input_sgst_ledger,
-                side=Side.DR, amount=tax_total - half_tax, narration='Input SGST',
-            )
-        elif settings.input_igst_ledger:
-            VoucherLine.objects.create(
-                voucher=voucher, line_no=line_idx, ledger=settings.input_igst_ledger,
-                side=Side.DR, amount=tax_total, narration='Input IGST',
-            )
-
-    refresh_totals(voucher)
-    validate_voucher(voucher)
-    return submit_voucher(voucher, user)
-
-

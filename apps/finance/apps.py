@@ -7,4 +7,4 @@ class FinanceConfig(AppConfig):
     verbose_name = 'Finance & Accounting'
 
     def ready(self):
-        import apps.finance.signals  # noqa
+        import apps.finance.signals  # noqa — keeps ERP customers / vendors in step with their ledgers

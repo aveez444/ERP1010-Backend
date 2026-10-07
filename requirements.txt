@@ -10,4 +10,8 @@ gunicorn
 django-storages[azure]
 playwright==1.54.0
 pymupdf
-openpyxl 
+openpyxl
+anthropic
+pypdf
+qrcode[pil]
+cryptography

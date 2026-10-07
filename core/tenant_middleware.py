@@ -28,7 +28,18 @@ class TenantMiddleware:
         
         # For all other endpoints, require tenant header
         tenant_id = request.headers.get('X-Tenant-ID')
-        
+
+        # Finance API keys belong to one company, so programs using one need no tenant header.
+        if not tenant_id and request.path.startswith('/api/finance/'):
+            from apps.finance.apikeys import find, raw_from_request
+            raw = raw_from_request(request)
+            if raw:
+                key = find(raw)
+                if not key or not key.is_active:
+                    return JsonResponse({"error": "This API key is not valid or has been switched off."}, status=401)
+                request.tenant = key.tenant
+                return self.get_response(request)
+
         if not tenant_id:
             return JsonResponse(
                 {"error": "X-Tenant-ID header missing"},

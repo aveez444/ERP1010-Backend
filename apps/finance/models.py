@@ -87,6 +87,13 @@ class PaymentMode(models.TextChoices):
     OTHER  = 'OTHER',  'Other'
 
 
+class DeducteeType(models.TextChoices):
+    COMPANY    = 'COMPANY',    'Company'
+    INDIVIDUAL = 'INDIVIDUAL', 'Individual / HUF'
+    FIRM       = 'FIRM',       'Firm / LLP'
+    OTHERS     = 'OTHERS',     'Others (AOP, trust, govt …)'
+
+
 class PeriodStatus(models.TextChoices):
     OPEN   = 'OPEN',   'Open'
     CLOSED = 'CLOSED', 'Closed'
@@ -175,6 +182,8 @@ class AccountGroup(TenantModelMixin):
     system_code          = models.CharField(max_length=30, blank=True)
     is_reserved          = models.BooleanField(default=False)
     sequence             = models.IntegerField(default=100)
+    schedule3_head       = models.CharField(max_length=40, blank=True,
+                                            help_text="Schedule III line this group reports under (blank = automatic)")
     created_at           = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -258,6 +267,26 @@ class Ledger(TenantModelMixin):
     # Tax details (Duties & Taxes ledgers)
     tax_type = models.CharField(max_length=10, choices=TaxType.choices, blank=True)
     tax_rate = models.DecimalField(max_digits=6, decimal_places=3, default=0)
+
+    pincode      = models.CharField(max_length=6, blank=True)
+
+    # Foreign currency (party / bank ledgers kept in USD, EUR …). Blank = rupees.
+    currency     = models.ForeignKey('finance.Currency', on_delete=models.PROTECT, null=True, blank=True, related_name='ledgers')
+
+    # TDS / TCS on this party
+    tds_section    = models.ForeignKey('finance.TdsSection', on_delete=models.SET_NULL, null=True, blank=True, related_name='parties')
+    deductee_type  = models.CharField(max_length=12, choices=DeducteeType.choices, blank=True)
+    ldc_rate       = models.DecimalField(max_digits=6, decimal_places=3, null=True, blank=True,
+                                         help_text="Lower-deduction certificate rate (section 197)")
+    ldc_certificate = models.CharField(max_length=30, blank=True)
+    ldc_valid_to   = models.DateField(null=True, blank=True)
+
+    schedule3_head = models.CharField(max_length=40, blank=True, help_text="Override the Schedule III line for this ledger")
+
+    # Phase 2: credit control and MSME payment rule
+    credit_limit = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True,
+                                       help_text="Most this customer may owe us. Blank = no limit")
+    is_msme      = models.BooleanField(default=False, help_text="Supplier registered under MSMED Act — must be paid within 45 days")
 
     cost_centre_required = models.BooleanField(default=False)
     is_system  = models.BooleanField(default=False, help_text="Seeded ledger — cannot be deleted or regrouped")
@@ -343,14 +372,18 @@ class VoucherSeries(TenantModelMixin):
     id             = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     voucher_type   = models.CharField(max_length=15, choices=VoucherType.choices)
     financial_year = models.ForeignKey(FinancialYear, on_delete=models.CASCADE, related_name='series')
-    prefix         = models.CharField(max_length=6)
+    prefix         = models.CharField(max_length=12)
     next_number    = models.PositiveIntegerField(default=1)
     padding        = models.PositiveSmallIntegerField(default=5)
+    branch         = models.ForeignKey('finance.Branch', on_delete=models.CASCADE, null=True, blank=True, related_name='series',
+                                       help_text='Blank = head office series')
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=['tenant', 'voucher_type', 'financial_year'],
+            models.UniqueConstraint(fields=['tenant', 'voucher_type', 'financial_year'], condition=models.Q(branch__isnull=True),
                                     name='unique_series_per_type_fy'),
+            models.UniqueConstraint(fields=['tenant', 'voucher_type', 'financial_year', 'branch'],
+                                    condition=models.Q(branch__isnull=False), name='unique_branch_series_per_type_fy'),
         ]
 
     def __str__(self):
@@ -400,7 +433,23 @@ class Voucher(TenantModelMixin):
     reversal_of   = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True,
                                       related_name='reversals')
     cancel_reason = models.TextField(blank=True)
+
+    # Foreign currency: amounts are always rupees; these record what the document said.
+    currency      = models.ForeignKey('finance.Currency', on_delete=models.PROTECT, null=True, blank=True, related_name='vouchers')
+    exchange_rate = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+
+    # Accruals / provisions: reverse automatically on this date (a new journal, not a cancellation).
+    auto_reverse_date = models.DateField(null=True, blank=True)
+    auto_reverse_of   = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True,
+                                          related_name='auto_reversals')
+    recurring         = models.ForeignKey('finance.RecurringVoucher', on_delete=models.SET_NULL, null=True, blank=True,
+                                          related_name='generated')
+    approval_level    = models.PositiveSmallIntegerField(default=0, help_text='Approval levels completed so far')
     reject_reason = models.TextField(blank=True)
+
+    # Phase 3: branch / GSTIN (blank = head office) and analysis tags {dimension_id: value_id}
+    branch = models.ForeignKey('finance.Branch', on_delete=models.PROTECT, null=True, blank=True, related_name='vouchers')
+    tags   = models.JSONField(default=dict, blank=True)
 
     created_by   = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
                                      related_name='created_vouchers')
@@ -453,6 +502,9 @@ class VoucherLine(models.Model):
     bill_type      = models.CharField(max_length=12, choices=BillType.choices, blank=True)
     bill_reference = models.CharField(max_length=100, blank=True)
     bill_due_date  = models.DateField(null=True, blank=True)
+    fc_amount      = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True,
+                                         help_text="Amount in the voucher's foreign currency")
+    tags           = models.JSONField(default=dict, blank=True, help_text='Overrides the voucher tags for this line')
 
     class Meta:
         ordering = ['line_no', 'id']
@@ -494,6 +546,11 @@ class LedgerEntry(TenantModelMixin):
     bill_reference = models.CharField(max_length=100, blank=True)
     bill_due_date  = models.DateField(null=True, blank=True)
     narration      = models.CharField(max_length=255, blank=True)
+    currency       = models.ForeignKey('finance.Currency', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    fc_amount      = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True,
+                                         help_text='Signed foreign-currency amount (debit positive)')
+    branch         = models.ForeignKey('finance.Branch', on_delete=models.PROTECT, null=True, blank=True, related_name='entries')
+    tags           = models.JSONField(default=dict, blank=True)
     created_at     = models.DateTimeField(auto_now_add=True)
 
     objects = LedgerEntryQuerySet.as_manager()
@@ -512,6 +569,7 @@ class LedgerEntry(TenantModelMixin):
             models.Index(fields=['tenant', 'ledger', 'entry_date']),
             models.Index(fields=['tenant', 'entry_date']),
             models.Index(fields=['tenant', 'ledger', 'bill_reference']),
+            models.Index(fields=['tenant', 'branch', 'entry_date']),
         ]
 
     def save(self, *args, **kwargs):
@@ -571,6 +629,39 @@ class FinanceSettings(models.Model):
     output_sgst_ledger = models.ForeignKey(Ledger, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     output_igst_ledger = models.ForeignKey(Ledger, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     tds_payable_ledger = models.ForeignKey(Ledger, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    tcs_payable_ledger = models.ForeignKey(Ledger, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    forex_gain_loss_ledger = models.ForeignKey(Ledger, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+
+    # Company details printed on e-invoices, e-way bills and returns
+    legal_name    = models.CharField(max_length=200, blank=True)
+    address_line1 = models.CharField(max_length=100, blank=True)
+    address_line2 = models.CharField(max_length=100, blank=True)
+    city          = models.CharField(max_length=60, blank=True)
+    pincode       = models.CharField(max_length=6, blank=True)
+    phone         = models.CharField(max_length=15, blank=True)
+    email         = models.EmailField(blank=True)
+    pan           = models.CharField(max_length=10, blank=True)
+    tan           = models.CharField(max_length=10, blank=True)
+
+    last_schedule_run = models.DateTimeField(null=True, blank=True)
+
+    # Phase 2
+    ai_enabled       = models.BooleanField(default=False, help_text="Allow bill reading and questions to be sent to Claude (Anthropic)")
+    itc_hold_mode    = models.CharField(max_length=5, default='WARN', help_text="OFF / WARN / HOLD — payments to suppliers whose GST credit is at risk")
+    credit_limit_mode = models.CharField(max_length=5, default='WARN', help_text="OFF / WARN / BLOCK — sales above a customer's credit limit")
+    overdue_interest_rate = models.DecimalField(max_digits=6, decimal_places=2, default=18,
+                                                help_text="% a year charged on overdue customer bills")
+    interest_ledger  = models.ForeignKey(Ledger, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    upi_id           = models.CharField(max_length=60, blank=True, help_text="UPI ID printed on payment reminders, e.g. apocorp@hdfcbank")
+    upi_name         = models.CharField(max_length=60, blank=True)
+
+    # Phase 3
+    inventory_enabled   = models.BooleanField(default=False, help_text='Count stock from item rows on purchase and sales vouchers')
+    negative_stock_mode = models.CharField(max_length=5, default='WARN', help_text='OFF / WARN / BLOCK — selling more than is in stock')
+    stock_ledger        = models.ForeignKey(Ledger, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    stock_change_ledger = models.ForeignKey(Ledger, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    require_2fa         = models.CharField(max_length=6, default='OFF', help_text='OFF / ADMINS / ALL — who must use a 6-digit code at login')
+    gsp_mode            = models.CharField(max_length=7, default='OFF', help_text='OFF / SANDBOX / LIVE — direct e-invoice and e-way bill')
 
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -611,3 +702,10 @@ class FinanceAuditLog(TenantModelMixin):
 
     def __str__(self):
         return f'{self.created_at:%Y-%m-%d %H:%M} {self.action} {self.entity_label}'
+
+
+# Phase 1 tables live in models_ext.py; importing them here registers them with Django.
+from .models_ext import *  # noqa: E402,F401,F403
+from .models_p2 import *  # noqa: E402,F401,F403
+from .models_p3 import *  # noqa: E402,F401,F403
+from .models_erp import *  # noqa: E402,F401,F403

@@ -72,8 +72,8 @@ def _tree(tenant, ledger_values, keys, root_filter=None, include_zero=False):
 # Trial Balance
 # ─────────────────────────────────────────────────────────────────────────────
 
-def trial_balance(tenant, from_date, to_date, include_zero=False):
-    balances = compute_balances(tenant, from_date, to_date)
+def trial_balance(tenant, from_date, to_date, include_zero=False, entry_q=None, openings=True):
+    balances = compute_balances(tenant, from_date, to_date, entry_q=entry_q, openings=openings)
     rows = _tree(tenant, balances, AMOUNT_KEYS, include_zero=include_zero)
 
     totals = {'opening_dr': ZERO, 'opening_cr': ZERO, 'debit': ZERO, 'credit': ZERO, 'closing_dr': ZERO, 'closing_cr': ZERO}
@@ -93,8 +93,8 @@ def trial_balance(tenant, from_date, to_date, include_zero=False):
 # Profit & Loss
 # ─────────────────────────────────────────────────────────────────────────────
 
-def profit_and_loss(tenant, from_date, to_date):
-    balances = compute_balances(tenant, from_date, to_date)
+def profit_and_loss(tenant, from_date, to_date, entry_q=None, openings=True):
+    balances = compute_balances(tenant, from_date, to_date, entry_q=entry_q, openings=openings)
     # Positive = income for INCOME ledgers, expense for EXPENSE ledgers.
     values = {}
     for ledger in Ledger.objects.filter(tenant=tenant, nature__in=PL_NATURES).only('id', 'nature'):
@@ -130,10 +130,10 @@ def profit_and_loss(tenant, from_date, to_date):
 # Balance Sheet
 # ─────────────────────────────────────────────────────────────────────────────
 
-def balance_sheet(tenant, as_of):
+def balance_sheet(tenant, as_of, entry_q=None, openings=True):
     fy = get_financial_year(tenant, as_of, required=False)
     fy_start = fy.start_date if fy else fy_start_for(as_of)
-    balances = compute_balances(tenant, fy_start, as_of)
+    balances = compute_balances(tenant, fy_start, as_of, entry_q=entry_q, openings=openings)
 
     values = {}
     current_result = ZERO

@@ -313,23 +313,37 @@ class PurchaseOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
         if not advance_amount or float(advance_amount) <= 0:
             raise ValidationError({"detail": "Advance amount must be greater than zero."})
 
-        from apps.finance.services import create_po_advance_payment
-        voucher = create_po_advance_payment(
+        if po.status in ('DRAFT', 'PENDING_APPROVAL', 'CANCELLED'):
+            raise ValidationError({"detail": "Advances can only be paid on an approved purchase order."})
+
+        from apps.finance import access as finance_access, erp_link
+        if not finance_access.has(request, 'voucher.create'):
+            raise PermissionDenied("Paying money needs a Finance role that can enter vouchers. Ask your Finance administrator.")
+
+        doc = erp_link.pay_po_advance(
             po=po,
             bank_ledger_id=bank_ledger_id,
-            advance_amount=advance_amount,
+            amount=advance_amount,
             payment_mode=payment_mode,
-            reference_number=reference_number,
+            reference=reference_number,
             user=request.user,
         )
+        voucher = doc.voucher
 
         po.advance_amount = float(advance_amount)
         po.save(update_fields=['advance_amount'])
 
+        if voucher.voucher_number:
+            message = f'Advance payment {voucher.voucher_number} booked in Finance.'
+        elif voucher.status == 'PENDING_APPROVAL':
+            message = 'Advance payment sent to Finance for approval.'
+        else:
+            message = 'Advance payment saved in Finance as a draft for the accountant to post.'
         return Response({
-            'message': f'Advance payment voucher {voucher.voucher_number or "submitted"} created successfully.',
+            'message': message,
             'voucher_id': voucher.id,
             'voucher_number': voucher.voucher_number,
+            'voucher_status': voucher.status,
             'advance_amount': po.advance_amount,
         })
 
@@ -471,5 +485,10 @@ class VendorInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
         invoice.match_status = 'APPROVED'
         invoice.approved_by  = request.user
         invoice.save(update_fields=['match_status', 'approved_by'])
+
+        # Finance: book the Purchase voucher (queued with the reason if Finance cannot post it yet)
+        from apps.finance import erp_link
+        erp_link.notify(erp_link.on_vendor_bill_approved, invoice, request.user)
+
         return Response(VendorInvoiceSerializer(invoice, context={'request': request}).data)
     
