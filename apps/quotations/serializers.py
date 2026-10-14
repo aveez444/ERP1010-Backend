@@ -142,6 +142,8 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
     assigned_to_id = serializers.IntegerField(source='enquiry.assigned_to.id', read_only=True)
     assigned_to_name = serializers.SerializerMethodField()
     regional_manager_name = serializers.SerializerMethodField()
+    sales_rep_name = serializers.SerializerMethodField()
+    enquiry_sales_rep = serializers.SerializerMethodField()
 
     customer_detail = CustomerReadSerializer(source='enquiry.customer', read_only=True)
 
@@ -184,6 +186,16 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
             full = f"{user.first_name or ''} {user.last_name or ''}".strip()
             return full or user.username
         return None
+
+    def get_sales_rep_name(self, obj):
+        user = obj.enquiry.sales_rep if obj.enquiry else None
+        if user:
+            full = f"{user.first_name or ''} {user.last_name or ''}".strip()
+            return full or user.username
+        return None
+
+    def get_enquiry_sales_rep(self, obj):
+        return self.get_sales_rep_name(obj)
 
     def get_enquiry_created_by(self, obj):
         user = obj.enquiry.created_by if obj.enquiry else None

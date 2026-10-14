@@ -92,6 +92,13 @@ class Enquiry(TenantModelMixin):
         related_name='regional_enquiries'
     )
 
+    # ── Field / Site Sales Representative who brought this enquiry (optional / null if direct) ──
+    sales_rep = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='sales_rep_enquiries',
+        help_text="Field / Site Sales Representative who gathered this lead or enquiry."
+    )
+
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='NEW')
     rejection_reason = models.TextField(blank=True)
 
@@ -238,3 +245,20 @@ class EnquiryDelayReason(models.Model):
     
     def __str__(self):
         return f"{self.enquiry.enquiry_number} - Delay on {self.created_at.date()}"
+
+
+class EnquiryFollowUp(models.Model):
+    enquiry = models.ForeignKey(Enquiry, on_delete=models.CASCADE, related_name="follow_ups")
+    follow_up_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="enquiry_follow_ups")
+    follow_up_date = models.DateField()
+    contact_person = models.CharField(max_length=255, blank=True)
+    contact_phone = models.CharField(max_length=20, blank=True)
+    contact_email = models.EmailField(blank=True)
+    remarks = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-follow_up_date', '-created_at']
+
+    def __str__(self):
+        return f"{self.enquiry.enquiry_number} - Follow-up on {self.follow_up_date}"

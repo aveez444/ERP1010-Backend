@@ -4,6 +4,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 from django.utils import timezone
+from django.db.models import Q
 from core.viewsets import TenantModelViewSet
 from rest_framework.parsers import MultiPartParser, FormParser
 from core.mixins import ModelPermissionMixin
@@ -16,7 +17,10 @@ from django.core.files.base import ContentFile
 
 class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
 
-    queryset = Quotation.objects.all()
+    queryset = Quotation.objects.select_related(
+        'enquiry', 'enquiry__customer', 'enquiry__assigned_to', 
+        'enquiry__created_by', 'enquiry__sales_rep', 'enquiry__regional_manager'
+    ).all()
     serializer_class = QuotationSerializer
     permission_classes = [IsAuthenticated]
     pagination_class = None
@@ -29,9 +33,14 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
             tenant=self.request.tenant
         ).first()
 
-        # Employees see quotations of enquiries assigned to them
+        # Employees see quotations of enquiries where they are assigned, created_by, sales_rep, or regional_manager
         if tenant_user and tenant_user.role == "employee":
-            return queryset.filter(enquiry__assigned_to=self.request.user)
+            return queryset.filter(
+                Q(enquiry__assigned_to=self.request.user) |
+                Q(enquiry__created_by=self.request.user) |
+                Q(enquiry__sales_rep=self.request.user) |
+                Q(enquiry__regional_manager=self.request.user)
+            ).distinct()
 
         return queryset
 
@@ -342,9 +351,11 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
         
         # Check if employee is trying to update someone else's quotation
         if tenant_user and tenant_user.role == "employee":
-            if quotation.enquiry.assigned_to != current_user:
+            enq = quotation.enquiry
+            allowed_users = [enq.assigned_to, enq.created_by, enq.sales_rep, enq.regional_manager]
+            if current_user not in allowed_users:
                 raise PermissionDenied(
-                    "You can only update quotations assigned to you."
+                    "You can only update quotations assigned to or created by your team."
                 )
         
         # Check if this is an update to an already approved quotation

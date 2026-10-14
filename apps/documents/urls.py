@@ -8,6 +8,7 @@ from .views import (
     QuotationDocumentDataView,
     ProformaDocumentDataView,
     OrderAcknowledgementDocumentDataView,
+    InvoiceDocumentDataView,
     LetterheadView,
     CompanyDocumentListView,
     CompanyDocumentDetailView,
@@ -18,9 +19,11 @@ urlpatterns = [
     path('quotation/<uuid:pk>/data/', QuotationDocumentDataView.as_view(), name='quotation-data'),
     path('proforma/<uuid:pk>/data/', ProformaDocumentDataView.as_view(), name='proforma-data'),
     path('oa/<uuid:pk>/data/', OrderAcknowledgementDocumentDataView.as_view(), name='oa-data'),
+    path('invoice/<uuid:pk>/data/', InvoiceDocumentDataView.as_view(), name='invoice-data'),
     path('document-data/quotation/<uuid:pk>/', QuotationDocumentDataView.as_view(), name='quotation-document-data'),
     path('document-data/proforma/<uuid:pk>/', ProformaDocumentDataView.as_view(), name='proforma-document-data'),
     path('document-data/oa/<uuid:pk>/', OrderAcknowledgementDocumentDataView.as_view(), name='oa-document-data'),
+    path('document-data/invoice/<uuid:pk>/', InvoiceDocumentDataView.as_view(), name='invoice-document-data'),
 
     # Quotation PDF (legacy/fallback)
     path('quotation/<uuid:pk>/pdf/', QuotationPDFView.as_view(), name='quotation-pdf'),
