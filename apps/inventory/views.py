@@ -50,6 +50,7 @@ def _require_store_manager(request):
 # ─────────────────────────────────────────────────────────────────────────────
 
 class ItemMasterViewSet(ModelPermissionMixin, TenantModelViewSet):
+    serializer_class = ItemMasterListSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
@@ -71,9 +72,34 @@ class ItemMasterViewSet(ModelPermissionMixin, TenantModelViewSet):
         return qs.order_by('item_code')
 
     def get_serializer_class(self):
-        if self.action == 'list':
+        if self.action in ['list', 'dropdown']:
             return ItemMasterListSerializer
         return ItemMasterDetailSerializer
+
+    @action(detail=False, methods=['get'], url_path='dropdown')
+    def dropdown(self, request):
+        """
+        GET /api/inventory/items/dropdown/
+        Lightweight list for dropdowns (e.g. Indent creation, material selection).
+        """
+        qs = ItemMaster.objects.filter(
+            tenant=request.tenant,
+            is_active=True
+        ).order_by('item_code')
+
+        if request.query_params.get('search'):
+            search = request.query_params['search']
+            qs = qs.filter(
+                Q(name__icontains=search) |
+                Q(item_code__icontains=search)
+            )
+        if request.query_params.get('item_type'):
+            qs = qs.filter(item_type=request.query_params['item_type'].upper())
+        if request.query_params.get('category'):
+            qs = qs.filter(category__iexact=request.query_params['category'])
+
+        serializer = ItemMasterListSerializer(qs, many=True)
+        return Response(serializer.data)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
