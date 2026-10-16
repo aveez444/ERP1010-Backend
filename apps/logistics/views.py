@@ -393,7 +393,12 @@ class SalesInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
         # Update order invoice status
         _update_order_invoice_status(invoice.order)
 
-        return Response({'message': 'Invoice confirmed successfully.'})
+        # Finance: book the Sales voucher (queued with the reason if Finance cannot post it yet)
+        from apps.finance import erp_link
+        doc = erp_link.notify(erp_link.on_sales_invoice_confirmed, invoice, request.user)
+
+        return Response({'message': 'Invoice confirmed successfully.',
+                         'finance': {'status': doc.status, 'note': doc.error} if doc else None})
 
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None):
@@ -406,6 +411,11 @@ class SalesInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
                 raise PermissionDenied(
                     'Only managers can cancel a confirmed invoice.'
                 )
+
+        # Finance: reverse the Sales voucher first. If it cannot be reversed (a receipt is settled against
+        # this bill) the cancel stops here with the reason, so the books and the ERP never disagree.
+        from apps.finance import erp_link
+        erp_link.on_sales_invoice_cancelled(invoice, request.user, f'Invoice {invoice.invoice_number} cancelled in Logistics')
 
         invoice.status = 'CANCELLED'
         invoice.save(update_fields=['status'])
@@ -1146,14 +1156,21 @@ def _build_gst_rows(line_items, intra_state: bool, cgst_rate, sgst_rate, igst_ra
 
     rows = []
     for hsn, vals in buckets.items():
+        row_taxable = vals["taxable"]
+        row_tax = vals["tax_total"]
+        row_rate = ((row_tax / row_taxable) * 100).quantize(Decimal("0.01")) if row_taxable else Decimal("0")
+        c_rate = (row_rate / 2).quantize(Decimal("0.01")) if intra_state else Decimal("0")
+        s_rate = (row_rate / 2).quantize(Decimal("0.01")) if intra_state else Decimal("0")
+        i_rate = row_rate if not intra_state else Decimal("0")
+
         rows.append({
             "hsn": hsn,
             "taxable": vals["taxable"],
-            "cgst_rate": cgst_rate,
+            "cgst_rate": c_rate,
             "cgst": vals["cgst"],
-            "sgst_rate": sgst_rate,
+            "sgst_rate": s_rate,
             "sgst": vals["sgst"],
-            "igst_rate": igst_rate,
+            "igst_rate": i_rate,
             "igst": vals["igst"],
             "tax_total": vals["tax_total"],
         })
@@ -1226,36 +1243,75 @@ def build_invoice_context(invoice: SalesInvoice) -> dict:
     except Exception:
         lh = None
 
-    company_name    = (lh and lh.company_name)    or order.tenant.company_name or ""
-    company_address = (lh and lh.company_address) or ""
+    company_name    = (lh and lh.company_name) or (order.tenant.company_name if getattr(order.tenant, 'company_name', '').lower() != 'apocorp' else '') or "Steam Equipments Limited"
+    company_address = (lh and lh.company_address) or getattr(order.tenant, 'company_address', '') or "No-44, Tiny Industrial Estate, Kondhwa Budruk, Pune - 411048"
+    company_city    = (lh and lh.company_city)    or "Pune"
     company_phone   = (lh and lh.company_phone)   or ""
     company_email   = (lh and lh.company_email)   or ""
-    company_gstin   = (lh and lh.company_gstin)   or ""
-    company_pan     = (lh and lh.company_pan)      or ""
-    company_state   = (lh and lh.company_state)   or ""
+    company_gstin   = (lh and lh.company_gstin)   or getattr(order.tenant, 'gstin', '') or ""
+    company_pan     = (lh and lh.company_pan)     or ""
+    company_state   = (lh and lh.company_state)   or getattr(order.tenant, 'company_state', '') or "Maharashtra"
 
-    bank_name           = (lh and lh.bank_name)           or ""
-    bank_account_name   = (lh and lh.bank_account_name)   or ""
-    bank_branch         = (lh and lh.bank_branch)         or ""
-    bank_account_number = (lh and lh.bank_account_number) or ""
-    bank_ifsc           = (lh and lh.bank_ifsc)           or ""
+    bank_name           = (lh and lh.bank_name)           or "Bank Of India"
+    bank_account_name   = (lh and lh.bank_account_name)   or "Steam Equipments Limited"
+    bank_branch         = (lh and lh.bank_branch)         or "Wanawadi Branch, Pune - 411048"
+    bank_account_number = (lh and lh.bank_account_number) or "052030150000017"
+    bank_ifsc           = (lh and lh.bank_ifsc)           or "BKID0000520"
     bank_micr           = (lh and lh.bank_micr)           or ""
 
     # ── GST split ─────────────────────────────────────────────────────────
     line_items_qs = invoice.line_items.all()
 
     customer_state = (invoice.bill_to or {}).get("state", "") or customer.state or ""
+    if not customer_state and invoice.bill_to:
+        addr_str = str(invoice.bill_to.get("address_line", "")).lower()
+        if "maharashtra" in addr_str or "pune" in addr_str:
+            customer_state = "Maharashtra"
 
-    cgst, sgst, igst, cgst_rate, sgst_rate, igst_rate = split_gst(
-        line_items_qs, customer_state, company_state
-    )
-    intra_state = bool(cgst)
+    # Prioritize OA commercial terms if explicitly set (CGST/SGST vs IGST)
+    oa_ct = getattr(oa, "commercial_terms", None)
+    if oa_ct and (oa_ct.cgst > 0 or oa_ct.sgst > 0):
+        intra_state = True
+    elif oa_ct and oa_ct.igst > 0:
+        intra_state = False
+    else:
+        cust = (customer_state or "").strip().lower()
+        comp = (company_state or "").strip().lower()
+        intra_state = bool(cust and comp and cust == comp)
 
     # Net / tax / grand
     net_amount  = sum(
         Decimal(str(item.unit_price)) * Decimal(str(item.quantity))
         for item in line_items_qs
     ).quantize(Decimal("0.01"))
+
+    total_tax = sum(
+        (Decimal(str(item.unit_price)) * Decimal(str(item.quantity)) * Decimal(str(getattr(item, 'tax_percent', 0) or 0)) / 100).quantize(Decimal("0.01"))
+        for item in line_items_qs
+    ).quantize(Decimal("0.01"))
+
+    eff_rate = (
+        ((total_tax / net_amount) * 100).quantize(Decimal("0.01"))
+        if net_amount else Decimal("0")
+    )
+
+    if intra_state:
+        half = (total_tax / 2).quantize(Decimal("0.01"))
+        half_rate = (eff_rate / 2).quantize(Decimal("0.01"))
+        cgst = half
+        sgst = half
+        igst = Decimal("0")
+        cgst_rate = half_rate
+        sgst_rate = half_rate
+        igst_rate = Decimal("0")
+    else:
+        cgst = Decimal("0")
+        sgst = Decimal("0")
+        igst = total_tax
+        cgst_rate = Decimal("0")
+        sgst_rate = Decimal("0")
+        igst_rate = eff_rate
+
     tax_amount  = (cgst + sgst + igst).quantize(Decimal("0.01"))
     grand_total = (net_amount + tax_amount).quantize(Decimal("0.01"))
 

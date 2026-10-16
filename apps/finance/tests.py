@@ -29,6 +29,11 @@ class FinanceTestBase(APITestCase):
         self.as_user(self.manager)
         res = self.client.post('/api/finance/setup/', {'company_state': 'Maharashtra'}, format='json')
         self.assertEqual(res.status_code, 201, res.data)
+        # ERP: employees have no Finance access until given a role — this one is the company's accountant.
+        from .access import ensure_roles
+        from .models_ext import FinanceMember
+        FinanceMember.objects.update_or_create(user=self.employee, defaults={
+            'tenant': self.tenant, 'role': ensure_roles(self.tenant)['Accountant']})
 
         self.bank = self.ledger('HDFC Bank', 'Bank Accounts')
         self.cash = self.ledger_by_name('Cash')
@@ -292,6 +297,14 @@ class ReportTests(FinanceTestBase):
 
         dash = self.client.get('/api/finance/dashboard/').data
         self.assertEqual(Decimal(dash['net_profit']), Decimal('75000.00'))
+        # Command-centre extras
+        self.assertEqual(len(dash['forecast']['weeks']), 13)
+        self.assertTrue(0 <= dash['health']['score'] <= 100)
+        self.assertEqual(next(c for c in dash['health']['checks'] if c['key'] == 'tb')['ok'], True)
+        self.assertEqual(Decimal(dash['ageing']['receivable']['summary']['total']), Decimal('236000.00'))
+        self.assertTrue(dash['briefing'])
+        self.assertIn('findings', dash['guardian'])
+        self.assertTrue(all(i['days_left'] >= -5 for i in dash['compliance']))
 
     def test_opening_balances_flow_into_balance_sheet(self):
         from .models import Ledger

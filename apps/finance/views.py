@@ -18,7 +18,8 @@ from apps.accounts.models import TenantUser
 from core.mixins import ModelPermissionMixin
 from core.viewsets import TenantModelViewSet
 
-from . import reports, services
+from . import access, insights, reports, services
+from .dimensions import scope_from_request
 from .models import (
     AccountGroup, AccountingPeriod, ApprovalRule, CostCentre, FinanceAuditLog, FinancialYear,
     Ledger, LedgerKind, Voucher, VoucherStatus,
@@ -40,8 +41,12 @@ class IsTenantMember(BasePermission):
 
     def has_permission(self, request, view):
         tenant = getattr(request, 'tenant', None)
-        return bool(tenant and request.user and request.user.is_authenticated and TenantUser.objects.filter(
-            user=request.user, tenant=tenant, is_active=True).exists())
+        if not (tenant and request.user and request.user.is_authenticated):
+            return False
+        from .models_p3 import ApiKey
+        if isinstance(request.auth, ApiKey):          # a program using this company's API key
+            return request.auth.tenant_id == tenant.id
+        return TenantUser.objects.filter(user=request.user, tenant=tenant, is_active=True).exists()
 
 
 FINANCE_PERMISSIONS = [IsAuthenticated, IsTenantMember]
@@ -49,6 +54,11 @@ FINANCE_PERMISSIONS = [IsAuthenticated, IsTenantMember]
 
 def _get_tenant_user(request):
     return TenantUser.objects.filter(user=request.user, tenant=request.tenant).first()
+
+
+def _require(request, cap):
+    """Role capability check (see access.py)."""
+    access.require(request, cap)
 
 
 def _require_manager(request):
@@ -93,7 +103,7 @@ class FinanceSetupView(APIView):
         return Response(FinanceSettingsSerializer(settings, context={'request': request}).data)
 
     def post(self, request):
-        _require_manager(request)
+        _require(request, 'settings.manage')
         books_beginning = _parse_date(request.data.get('books_beginning'), None)
         settings = services.initialize_finance(
             request.tenant, request.user,
@@ -101,6 +111,8 @@ class FinanceSetupView(APIView):
             company_gstin=request.data.get('company_gstin', ''),
             books_beginning=books_beginning,
         )
+        from .erp_link import after_setup
+        after_setup(request.tenant, request.user)      # ERP: ledgers for every customer / vendor, then waiting documents
         return Response(FinanceSettingsSerializer(settings, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
 
@@ -111,7 +123,7 @@ class FinanceSettingsView(APIView):
         return Response(FinanceSettingsSerializer(services.get_settings(request.tenant), context={'request': request}).data)
 
     def patch(self, request):
-        _require_manager(request)
+        _require(request, 'settings.manage')
         settings = services.get_settings(request.tenant)
         serializer = FinanceSettingsSerializer(settings, data=request.data, partial=True, context={'request': request})
         serializer.is_valid(raise_exception=True)
@@ -130,18 +142,18 @@ class FinancialYearViewSet(ModelPermissionMixin, TenantModelViewSet):
         return FinancialYear.objects.filter(tenant=self.request.tenant).prefetch_related('periods')
 
     def create(self, request, *args, **kwargs):
-        _require_manager(request)
+        _require(request, 'periods.close')
         return super().create(request, *args, **kwargs)
 
     @action(detail=True, methods=['post'])
     def close(self, request, pk=None):
-        _require_manager(request)
+        _require(request, 'periods.close')
         fy = services.close_financial_year(self.get_object(), request.user)
         return Response(FinancialYearSerializer(fy, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
     def reopen(self, request, pk=None):
-        _require_manager(request)
+        _require(request, 'periods.close')
         fy = services.reopen_financial_year(self.get_object(), request.user)
         return Response(FinancialYearSerializer(fy, context={'request': request}).data)
 
@@ -155,12 +167,12 @@ class AccountingPeriodViewSet(ModelPermissionMixin, ReadOnlyModelViewSet):
 
     @action(detail=True, methods=['post'])
     def close(self, request, pk=None):
-        _require_manager(request)
+        _require(request, 'periods.close')
         return Response(AccountingPeriodSerializer(services.close_period(self.get_object(), request.user)).data)
 
     @action(detail=True, methods=['post'])
     def reopen(self, request, pk=None):
-        _require_manager(request)
+        _require(request, 'periods.close')
         return Response(AccountingPeriodSerializer(services.reopen_period(self.get_object(), request.user)).data)
 
 
@@ -174,7 +186,7 @@ class ApprovalRuleViewSet(ModelPermissionMixin, TenantModelViewSet):
         return ApprovalRule.objects.filter(tenant=self.request.tenant)
 
     def perform_update(self, serializer):
-        _require_manager(self.request)
+        _require(self.request, 'settings.manage')
         rule = serializer.save()
         services.audit(self.request.tenant, self.request.user, 'UPDATE', 'ApprovalRule', rule.id, rule.voucher_type,
                        min_amount=str(rule.min_amount), is_active=rule.is_active)
@@ -192,7 +204,16 @@ class AccountGroupViewSet(ModelPermissionMixin, TenantModelViewSet):
     def get_queryset(self):
         return AccountGroup.objects.filter(tenant=self.request.tenant).select_related('parent')
 
+    def perform_create(self, serializer):
+        _require(self.request, 'masters.manage')
+        super().perform_create(serializer)
+
+    def perform_update(self, serializer):
+        _require(self.request, 'masters.manage')
+        serializer.save()
+
     def perform_destroy(self, instance):
+        _require(self.request, 'masters.manage')
         if instance.is_reserved:
             raise ValidationError({'detail': f'"{instance.name}" is a reserved group and cannot be deleted.'})
         if instance.children.exists() or instance.ledgers.exists():
@@ -233,16 +254,31 @@ class LedgerViewSet(ModelPermissionMixin, TenantModelViewSet):
         return ctx
 
     def perform_create(self, serializer):
+        _require(self.request, 'masters.manage')
         services.require_initialized(self.request.tenant)
         ledger = serializer.save(tenant=self.request.tenant)
         services.audit(self.request.tenant, self.request.user, 'CREATE', 'Ledger', ledger.id, ledger.name)
+        from .webhooks import emit
+        emit(self.request.tenant, 'ledger.created', ledger=ledger)
+
+    WATCHED_FIELDS = ('name', 'gstin', 'pan', 'bank_name', 'account_number', 'ifsc', 'branch', 'phone', 'email',
+                      'credit_limit', 'is_msme', 'tds_section_id', 'opening_balance', 'group_id')
 
     def perform_update(self, serializer):
+        _require(self.request, 'masters.manage')
+        before = {f: getattr(serializer.instance, f) for f in self.WATCHED_FIELDS}
         ledger = serializer.save()
+        changed = [f.removesuffix('_id') for f in self.WATCHED_FIELDS if getattr(ledger, f) != before[f]]
         services.audit(self.request.tenant, self.request.user, 'UPDATE', 'Ledger', ledger.id, ledger.name,
-                       fields=sorted(self.request.data.keys()))
+                       fields=sorted(self.request.data.keys()), changed=changed,
+                       **({'from': {f.removesuffix('_id'): str(before[f]) for f in self.WATCHED_FIELDS
+                                    if f in ('account_number', 'ifsc', 'gstin', 'pan') and getattr(ledger, f) != before[f]}}))
+        if changed:
+            from .webhooks import emit
+            emit(self.request.tenant, 'ledger.updated', ledger=ledger, changed=changed)
 
     def perform_destroy(self, instance):
+        _require(self.request, 'masters.manage')
         if instance.is_system:
             raise ValidationError({'detail': f'"{instance.name}" is a system ledger and cannot be deleted.'})
         if instance.entries.exists() or instance.voucher_lines.exists():
@@ -284,7 +320,16 @@ class CostCentreViewSet(ModelPermissionMixin, TenantModelViewSet):
     def get_queryset(self):
         return CostCentre.objects.filter(tenant=self.request.tenant).select_related('parent')
 
+    def perform_create(self, serializer):
+        _require(self.request, 'masters.manage')
+        super().perform_create(serializer)
+
+    def perform_update(self, serializer):
+        _require(self.request, 'masters.manage')
+        serializer.save()
+
     def perform_destroy(self, instance):
+        _require(self.request, 'masters.manage')
         if instance.entries.exists() or instance.voucher_lines.exists():
             raise ValidationError({'detail': f'"{instance.name}" is used in vouchers. Mark it inactive instead.'})
         instance.delete()
@@ -305,6 +350,14 @@ class VoucherViewSet(ModelPermissionMixin, TenantModelViewSet):
 
     def get_serializer_class(self):
         return VoucherListSerializer if self.action == 'list' else VoucherSerializer
+
+    def create(self, request, *args, **kwargs):
+        _require(request, 'voucher.create')
+        return super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        _require(request, 'voucher.create')
+        return super().update(request, *args, **kwargs)
 
     def get_queryset(self):
         qs = (Voucher.objects.filter(tenant=self.request.tenant)
@@ -330,7 +383,16 @@ class VoucherViewSet(ModelPermissionMixin, TenantModelViewSet):
                            Q(reference_number__icontains=s) | Q(party_ledger__name__icontains=s))
         return qs.order_by('-voucher_date', '-created_at')
 
+    def perform_create(self, serializer):
+        _require(self.request, 'voucher.create')
+        super().perform_create(serializer)
+
+    def perform_update(self, serializer):
+        _require(self.request, 'voucher.create')
+        serializer.save()
+
     def perform_destroy(self, instance):
+        _require(self.request, 'voucher.create')
         if not instance.is_editable:
             raise ValidationError({'detail': 'Posted vouchers cannot be deleted. Cancel it instead — a reversal entry is recorded.'})
         services.audit(self.request.tenant, self.request.user, 'DELETE', 'Voucher', instance.id,
@@ -358,17 +420,17 @@ class VoucherViewSet(ModelPermissionMixin, TenantModelViewSet):
 
     @action(detail=True, methods=['post'])
     def approve(self, request, pk=None):
-        _require_manager(request)
+        _require(request, 'voucher.approve')
         return self._respond(services.approve_voucher(self.get_object(), request.user))
 
     @action(detail=True, methods=['post'])
     def reject(self, request, pk=None):
-        _require_manager(request)
+        _require(request, 'voucher.approve')
         return self._respond(services.reject_voucher(self.get_object(), request.user, request.data.get('reason', '')))
 
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None):
-        _require_manager(request)
+        _require(request, 'voucher.cancel')
         voucher, reversal = services.cancel_voucher(self.get_object(), request.user, request.data.get('reason', ''))
         return self._respond(voucher)
 
@@ -393,32 +455,44 @@ class FinanceDashboardView(APIView):
     permission_classes = FINANCE_PERMISSIONS
 
     def get(self, request):
-        return Response(reports.dashboard(request.tenant))
+        _require(request, 'reports.view')
+        try:
+            from . import schedules
+            schedules.maybe_run(request.tenant)
+        except Exception:                      # never let a schedule problem block the dashboard
+            pass
+        return Response(insights.command_centre(request.tenant))
 
 
 class TrialBalanceView(APIView):
     permission_classes = FINANCE_PERMISSIONS
 
     def get(self, request):
+        _require(request, 'reports.view')
         from_date, to_date = _date_range(request)
         include_zero = request.query_params.get('include_zero') in ('1', 'true')
-        return Response(reports.trial_balance(request.tenant, from_date, to_date, include_zero))
+        q, openings, label = scope_from_request(request)
+        return Response({**reports.trial_balance(request.tenant, from_date, to_date, include_zero, q, openings), 'scope': label})
 
 
 class ProfitLossView(APIView):
     permission_classes = FINANCE_PERMISSIONS
 
     def get(self, request):
+        _require(request, 'reports.view')
         from_date, to_date = _date_range(request)
-        return Response(reports.profit_and_loss(request.tenant, from_date, to_date))
+        q, openings, label = scope_from_request(request)
+        return Response({**reports.profit_and_loss(request.tenant, from_date, to_date, q, openings), 'scope': label})
 
 
 class BalanceSheetView(APIView):
     permission_classes = FINANCE_PERMISSIONS
 
     def get(self, request):
+        _require(request, 'reports.view')
         as_of = _parse_date(request.query_params.get('as_of'), timezone.localdate())
-        return Response(reports.balance_sheet(request.tenant, as_of))
+        q, openings, label = scope_from_request(request)
+        return Response({**reports.balance_sheet(request.tenant, as_of, q, openings), 'scope': label})
 
 
 class OutstandingView(APIView):
@@ -426,6 +500,7 @@ class OutstandingView(APIView):
     permission_classes = FINANCE_PERMISSIONS
 
     def get(self, request):
+        _require(request, 'reports.view')
         kind = request.query_params.get('kind', 'receivable')
         if kind not in ('receivable', 'payable'):
             raise ValidationError({'detail': 'kind must be receivable or payable.'})

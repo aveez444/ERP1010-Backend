@@ -3,8 +3,27 @@
 from rest_framework import serializers
 from django.utils import timezone
 from apps.customers.serializers import CustomerReadSerializer, CustomerPOCSerializer
-from .models import Enquiry, EnquiryAttachment, EnquiryDelayReason
+from .models import Enquiry, EnquiryAttachment, EnquiryDelayReason, EnquiryFollowUp
 from core.mixins import CustomerLockValidationMixin
+
+
+class EnquiryFollowUpSerializer(serializers.ModelSerializer):
+    follow_up_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = EnquiryFollowUp
+        fields = [
+            'id', 'follow_up_date', 'contact_person',
+            'contact_phone', 'contact_email', 'remarks',
+            'follow_up_by', 'follow_up_by_name', 'created_at'
+        ]
+        read_only_fields = ['created_at', 'follow_up_by']
+
+    def get_follow_up_by_name(self, obj):
+        if obj.follow_up_by:
+            full = f"{obj.follow_up_by.first_name or ''} {obj.follow_up_by.last_name or ''}".strip()
+            return full or obj.follow_up_by.username
+        return None
 
 
 class EnquiryAttachmentSerializer(serializers.ModelSerializer):
@@ -77,9 +96,11 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
     poc_detail = CustomerPOCSerializer(source='poc', read_only=True)
     attachments = EnquiryAttachmentSerializer(many=True, read_only=True)
     delay_reasons = EnquiryDelayReasonSerializer(many=True, read_only=True)
+    follow_ups = EnquiryFollowUpSerializer(many=True, read_only=True)
     revisions = serializers.SerializerMethodField(read_only=True)
     
     regional_manager_name = serializers.SerializerMethodField(read_only=True)
+    sales_rep_name = serializers.SerializerMethodField(read_only=True)
     assigned_to_name = serializers.SerializerMethodField(read_only=True)
     created_by_name = serializers.SerializerMethodField(read_only=True)
     
@@ -101,6 +122,12 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
         if obj.regional_manager:
             full = f"{obj.regional_manager.first_name or ''} {obj.regional_manager.last_name or ''}".strip()
             return full or obj.regional_manager.username
+        return None
+
+    def get_sales_rep_name(self, obj):
+        if obj.sales_rep:
+            full = f"{obj.sales_rep.first_name or ''} {obj.sales_rep.last_name or ''}".strip()
+            return full or obj.sales_rep.username
         return None
     
     def get_assigned_to_name(self, obj):
@@ -229,6 +256,21 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
         # Regular update (not a revision)
         for field, value in validated_data.items():
             setattr(instance, field, value)
+
+        # Allow manager to update assigned_to if provided
+        if request and 'assigned_to' in request.data:
+            from apps.accounts.models import TenantUser
+            from django.contrib.auth.models import User
+            tu = TenantUser.objects.filter(user=request.user, tenant=instance.tenant).first()
+            if tu and tu.role == 'manager':
+                assigned_to_val = request.data.get('assigned_to')
+                if assigned_to_val:
+                    try:
+                        instance.assigned_to = User.objects.get(pk=assigned_to_val)
+                    except User.DoesNotExist:
+                        pass
+                else:
+                    instance.assigned_to = None
         
         # Handle delay reason if due_date is overdue and status is being updated
         if delay_reason_text and instance.due_date and instance.due_date < timezone.now().date():

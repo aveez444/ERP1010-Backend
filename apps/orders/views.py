@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
+from django.db.models import Q
 from decimal import Decimal
 
 from core.viewsets import TenantModelViewSet
@@ -31,8 +32,11 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         if tenant_user and tenant_user.role == 'employee':
             queryset = queryset.filter(
-                quotation__enquiry__assigned_to=self.request.user
-            )
+                Q(quotation__enquiry__assigned_to=self.request.user) |
+                Q(quotation__enquiry__created_by=self.request.user) |
+                Q(quotation__enquiry__sales_rep=self.request.user) |
+                Q(quotation__enquiry__regional_manager=self.request.user)
+            ).distinct()
 
         oa_number = self.request.query_params.get("oa_number")
         if oa_number:
@@ -56,8 +60,10 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
         ).first()
 
         if tenant_user and tenant_user.role == 'employee':
-            if instance.quotation.enquiry.assigned_to != self.request.user:
-                raise PermissionDenied("You can only update OAs assigned to you.")
+            enq = instance.quotation.enquiry
+            allowed_users = [enq.assigned_to, enq.created_by, enq.sales_rep, enq.regional_manager]
+            if self.request.user not in allowed_users:
+                raise PermissionDenied("You can only update OAs assigned to or created by your team.")
 
         serializer.save()
         
@@ -283,8 +289,11 @@ class OrderViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         if tenant_user and tenant_user.role == 'employee':
             return queryset.filter(
-                oa__quotation__enquiry__assigned_to=self.request.user
-            )
+                Q(oa__quotation__enquiry__assigned_to=self.request.user) |
+                Q(oa__quotation__enquiry__created_by=self.request.user) |
+                Q(oa__quotation__enquiry__sales_rep=self.request.user) |
+                Q(oa__quotation__enquiry__regional_manager=self.request.user)
+            ).distinct()
 
         return queryset
 

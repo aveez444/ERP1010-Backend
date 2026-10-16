@@ -191,12 +191,17 @@ class ProformaInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
                 'amount': f'Payment ₹{amount} exceeds remaining receivable ₹{remaining}.'
             })
 
-        proforma.payments.create(
+        payment = proforma.payments.create(
             payment_date     = request.data.get('payment_date'),
             amount           = amount,
             mode             = request.data.get('mode', 'NEFT'),
             reference_number = request.data.get('reference_number', ''),
         )
+
+        # Finance: book the Receipt voucher as a customer advance (queued with the reason if it cannot post yet)
+        from apps.finance import erp_link
+        payment.refresh_from_db()
+        erp_link.notify(erp_link.on_customer_payment, payment, request.user)
 
         # Recalculate paid totals and receivable
         proforma.recalculate_payments()

@@ -13,16 +13,19 @@ from core.viewsets import TenantModelViewSet
 from core.mixins import ModelPermissionMixin
 from apps.accounts.models import TenantUser
 
-from .models import Enquiry, EnquiryAttachment, EnquiryDelayReason
+from .models import Enquiry, EnquiryAttachment, EnquiryDelayReason, EnquiryFollowUp
 from .serializers import (
     EnquirySerializer, EnquiryAttachmentSerializer, 
-    EnquiryDelayReasonSerializer, EnquiryRevisionSerializer
+    EnquiryDelayReasonSerializer, EnquiryRevisionSerializer,
+    EnquiryFollowUpSerializer
 )
 
 
 class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
 
-    queryset = Enquiry.objects.select_related('customer', 'assigned_to', 'created_by')
+    queryset = Enquiry.objects.select_related(
+        'customer', 'assigned_to', 'created_by', 'sales_rep', 'regional_manager'
+    ).prefetch_related('follow_ups', 'follow_ups__follow_up_by')
     serializer_class = EnquirySerializer
     permission_classes = [IsAuthenticated]
     pagination_class = None
@@ -40,7 +43,12 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
         
         tenant_user = self._get_tenant_user()
         if tenant_user and tenant_user.role == 'employee':
-            return queryset.filter(assigned_to=self.request.user)
+            return queryset.filter(
+                Q(assigned_to=self.request.user) |
+                Q(created_by=self.request.user) |
+                Q(sales_rep=self.request.user) |
+                Q(regional_manager=self.request.user)
+            ).distinct()
         return queryset
 
     def perform_update(self, serializer):
@@ -305,6 +313,30 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
         enquiry.save(update_fields=['last_activity_at'])
 
         return Response(EnquiryAttachmentSerializer(attachment).data)
+
+    # ─────────────────────────────────────────────────────────
+    # Follow Ups
+    # ─────────────────────────────────────────────────────────
+
+    @action(detail=True, methods=['post'], url_path='add_follow_up')
+    def add_follow_up(self, request, pk=None):
+        enquiry = self.get_object()
+        follow_up_date = request.data.get('follow_up_date')
+        if not follow_up_date:
+            raise ValidationError({"follow_up_date": "Follow up date is required."})
+
+        fu = EnquiryFollowUp.objects.create(
+            enquiry=enquiry,
+            follow_up_by=request.user,
+            follow_up_date=follow_up_date,
+            contact_person=request.data.get('contact_person', ''),
+            contact_phone=request.data.get('contact_phone', ''),
+            contact_email=request.data.get('contact_email', ''),
+            remarks=request.data.get('remarks', '')
+        )
+        enquiry.last_activity_at = timezone.now()
+        enquiry.save(update_fields=['last_activity_at'])
+        return Response(EnquiryFollowUpSerializer(fu).data, status=201)
 
     # ─────────────────────────────────────────────────────────
     # Stats

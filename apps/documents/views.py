@@ -19,9 +19,11 @@ import fitz
 from apps.quotations.models import Quotation
 from apps.proforma.models import ProformaInvoice
 from apps.orders.models import OrderAcknowledgement
+from apps.logistics.models import SalesInvoice
 from apps.accounts.models import TenantUser
 from .models import TenantLetterhead
 from .pdf_engine import generate_quotation_pdf, split_gst, amount_in_words
+from apps.logistics.views import build_invoice_context
 
 
 _LOGO_PATH     = Path(__file__).resolve().parent / 'assets' / 'logo.jpeg'
@@ -1845,5 +1847,179 @@ class OrderAcknowledgementDocumentDataView(APIView):
         context = _build_oa_context(oa)
         serialized_data = _serialize_oa_payload(context)
         return Response(serialized_data, status=status.HTTP_200_OK)
+
+
+def _serialize_invoice_payload(context: dict, lh=None) -> dict:
+    inv = context.get('invoice')
+    o = context.get('order')
+    c = context.get('customer')
+    b = context.get('bill_to') or {}
+    s = context.get('ship_to') or {}
+
+    def get_state_code(gstin):
+        if gstin and len(str(gstin)) >= 2 and str(gstin)[:2].isdigit():
+            return str(gstin)[:2]
+        return ''
+
+    def get_pan(gstin, explicit_pan=None):
+        if explicit_pan:
+            return explicit_pan
+        if gstin and len(str(gstin)) >= 12 and str(gstin)[:2].isdigit():
+            return str(gstin)[2:12]
+        return ''
+
+    company_gst = context.get('company_gstin') or ''
+    cust_gstin = getattr(c, 'gst_number', '') or getattr(c, 'gstin', '') or ''
+    cust_pan = getattr(c, 'pan_number', '') or getattr(c, 'pan', '') or ''
+    cust_state = getattr(c, 'state', '') or 'Maharashtra'
+    cust_city = getattr(c, 'city', '') or 'Pune'
+
+    bill_to_data = {
+        'company_name': b.get('company_name') or b.get('entity_name') or getattr(c, 'company_name', ''),
+        'address_line': b.get('address_line') or b.get('address') or '',
+        'city': b.get('city') or cust_city,
+        'state': b.get('state') or cust_state,
+        'state_code': b.get('state_code') or get_state_code(b.get('gstin') or cust_gstin) or '27',
+        'gstin': b.get('gstin') or cust_gstin,
+        'pan': b.get('pan') or cust_pan or get_pan(cust_gstin),
+        'contact_person': b.get('contact_person') or getattr(inv, 'contact_name', ''),
+        'contact_number': b.get('contact_number') or getattr(inv, 'contact_number', ''),
+        'contact_email': b.get('contact_email') or getattr(inv, 'contact_email', ''),
+    }
+
+    ship_to_data = {
+        'company_name': s.get('company_name') or s.get('entity_name') or bill_to_data['company_name'],
+        'address_line': s.get('address_line') or s.get('address') or bill_to_data['address_line'],
+        'city': s.get('city') or bill_to_data['city'],
+        'state': s.get('state') or bill_to_data['state'],
+        'state_code': s.get('state_code') or bill_to_data['state_code'],
+        'gstin': s.get('gstin') or bill_to_data['gstin'],
+        'contact_person': s.get('contact_person') or bill_to_data['contact_person'],
+        'contact_number': s.get('contact_number') or bill_to_data['contact_number'],
+        'contact_email': s.get('contact_email') or bill_to_data['contact_email'],
+    }
+
+    raw_comp_name = str(context.get('company_name') or '').strip()
+    clean_comp_name = raw_comp_name if raw_comp_name.lower() != 'apocorp' else ''
+
+    return {
+        'company_name': _sanitize_val(clean_comp_name),
+        'company_address': _sanitize_val(context.get('company_address')),
+        'company_city': _sanitize_val(context.get('company_city') or 'Pune'),
+        'company_pincode': _sanitize_val(getattr(lh, 'company_pincode', '') if lh else '411048'),
+        'company_phone': _sanitize_val(context.get('company_phone')),
+        'company_email': _sanitize_val(context.get('company_email')),
+        'company_gstin': _sanitize_val(company_gst),
+        'company_pan': _sanitize_val(context.get('company_pan') or get_pan(company_gst)),
+        'company_state': _sanitize_val(context.get('company_state') or 'Maharashtra'),
+        'company_state_code': get_state_code(company_gst) or '27',
+        'bank_name': _sanitize_val(context.get('bank_name') or 'Bank Of India'),
+        'bank_account_name': _sanitize_val(context.get('bank_account_name') or 'Steam Equipments Limited'),
+        'bank_branch': _sanitize_val(context.get('bank_branch') or 'Wanawadi Branch, Pune - 411048'),
+        'bank_account_number': _sanitize_val(context.get('bank_account_number') or '052030150000017'),
+        'bank_ifsc': _sanitize_val(context.get('bank_ifsc') or 'BKID0000520'),
+        'bank_micr': _sanitize_val(context.get('bank_micr')),
+        'accent_color': _sanitize_val(context.get('accent_color') or '#122C41'),
+        'prepared_by': _sanitize_val(context.get('prepared_by')),
+        'logo_uri': _logo_data_uri(tenant=inv.tenant if (inv and hasattr(inv, 'tenant')) else None),
+        'letterhead_strip_url': _file_data_uri(lh.letterhead_pdf) if (lh and lh.letterhead_pdf) else None,
+        'letterhead_pdf_url': lh.letterhead_pdf.url if (lh and lh.letterhead_pdf) else None,
+
+        'invoice': {
+            'id': str(inv.id) if inv and hasattr(inv, 'id') else '',
+            'invoice_number': getattr(inv, 'invoice_number', '') if inv else '',
+            'invoice_date': _sanitize_val(getattr(inv, 'invoice_date', None)) if inv else None,
+            'status': getattr(inv, 'status', '') if inv else '',
+            'po_number': getattr(inv, 'po_number', '') if inv else '',
+            'po_date': _sanitize_val(getattr(inv, 'po_date', None)) if inv else None,
+            'amd_number': getattr(inv, 'amd_number', '') if inv else '',
+            'amd_date': _sanitize_val(getattr(inv, 'amd_date', None)) if inv else None,
+            'payment_due_date': _sanitize_val(getattr(inv, 'payment_due_date', None)) if inv else None,
+            'date_of_removal': _sanitize_val(getattr(inv, 'date_of_removal', None)) if inv else None,
+            'time_of_removal': _sanitize_val(getattr(inv, 'time_of_removal', None)) if inv else None,
+            'mode_of_transport': getattr(inv, 'mode_of_transport', '') if inv else '',
+            'transporter': getattr(inv, 'transporter', '') if inv else '',
+            'vehicle_number': getattr(inv, 'vehicle_number', '') if inv else '',
+            'lr_number': getattr(inv, 'lr_number', '') if inv else '',
+            'invoice_type': getattr(inv, 'invoice_type', 'TAX INVOICE') if inv else 'TAX INVOICE',
+            'location': getattr(inv, 'location', '') if inv else '',
+            'contact_name': getattr(inv, 'contact_name', '') if inv else '',
+            'contact_number': getattr(inv, 'contact_number', '') if inv else '',
+            'contact_email': getattr(inv, 'contact_email', '') if inv else '',
+        } if inv else {},
+
+        'order': {
+            'order_number': getattr(o, 'order_number', '') if o else '',
+            'currency': getattr(o, 'currency', 'INR') if o else 'INR',
+        } if o else {},
+
+        'oa_number': context.get('oa_number') or '',
+        'back_order_number': context.get('back_order_number') or '',
+
+        'customer': {
+            'company_name': getattr(c, 'company_name', '') if c else '',
+            'gstin': cust_gstin,
+            'pan': cust_pan,
+            'email': getattr(c, 'email', '') if c else '',
+        },
+
+        'bill_to': bill_to_data,
+        'ship_to': ship_to_data,
+
+        'line_items': _sanitize_val(context.get('line_items', [])),
+        'gst_rows': _sanitize_val(context.get('gst_rows', [])),
+        'subtotal': _sanitize_val(context.get('net_amount', 0)),
+        'tax_total': _sanitize_val(context.get('tax_amount', 0)),
+        'grand_total': _sanitize_val(context.get('grand_total', 0)),
+        'amount_in_words': _sanitize_val(context.get('amount_in_words', '')),
+        'cgst': _sanitize_val(context.get('cgst_amount', 0)),
+        'sgst': _sanitize_val(context.get('sgst_amount', 0)),
+        'igst': _sanitize_val(context.get('igst_amount', 0)),
+        'cgst_rate': _sanitize_val(context.get('cgst_rate', 0)),
+        'sgst_rate': _sanitize_val(context.get('sgst_rate', 0)),
+        'igst_rate': _sanitize_val(context.get('igst_rate', 0)),
+    }
+
+
+class InvoiceDocumentDataView(APIView):
+    """
+    GET /api/documents/invoice/{id}/data/
+    Returns full document context data for frontend React invoice preview & printing.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        try:
+            invoice = (
+                SalesInvoice.objects
+                .select_related(
+                    'order',
+                    'order__oa',
+                    'order__oa__quotation',
+                    'order__oa__quotation__enquiry',
+                    'order__oa__quotation__enquiry__customer',
+                    'order__tenant__letterhead',
+                    'back_order',
+                )
+                .prefetch_related(
+                    'line_items',
+                )
+                .get(pk=pk, tenant=request.tenant)
+            )
+        except SalesInvoice.DoesNotExist:
+            raise Http404
+
+        context = build_invoice_context(invoice)
+        context["prepared_by"] = request.user.get_full_name() or request.user.username
+
+        lh = None
+        try:
+            lh = invoice.order.tenant.letterhead
+        except Exception:
+            pass
+
+        serialized_data = _serialize_invoice_payload(context, lh=lh)
+        return Response(serialized_data, status=status.HTTP_200_OK)
+
 
 

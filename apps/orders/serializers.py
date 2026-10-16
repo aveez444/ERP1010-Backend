@@ -125,7 +125,39 @@ class OrderAcknowledgementSerializer(
     assigned_to_id = serializers.IntegerField(
         source='quotation.enquiry.assigned_to.id', read_only=True
     )
+    sales_rep_name = serializers.SerializerMethodField(read_only=True)
+    assigned_to_name = serializers.SerializerMethodField(read_only=True)
+    regional_manager_name = serializers.SerializerMethodField(read_only=True)
+    created_by_name = serializers.SerializerMethodField(read_only=True)
     po_attachment_url = serializers.SerializerMethodField(read_only=True)
+
+    def get_sales_rep_name(self, obj):
+        rep = obj.quotation.enquiry.sales_rep if obj.quotation and obj.quotation.enquiry else None
+        if rep:
+            full = f"{rep.first_name or ''} {rep.last_name or ''}".strip()
+            return full or rep.username
+        return None
+
+    def get_assigned_to_name(self, obj):
+        u = obj.quotation.enquiry.assigned_to if obj.quotation and obj.quotation.enquiry else None
+        if u:
+            full = f"{u.first_name or ''} {u.last_name or ''}".strip()
+            return full or u.username
+        return None
+
+    def get_regional_manager_name(self, obj):
+        u = obj.quotation.enquiry.regional_manager if obj.quotation and obj.quotation.enquiry else None
+        if u:
+            full = f"{u.first_name or ''} {u.last_name or ''}".strip()
+            return full or u.username
+        return None
+
+    def get_created_by_name(self, obj):
+        u = obj.quotation.enquiry.created_by if obj.quotation and obj.quotation.enquiry else None
+        if u:
+            full = f"{u.first_name or ''} {u.last_name or ''}".strip()
+            return full or u.username
+        return None
 
     def get_po_attachment_url(self, obj):
         po_att = None

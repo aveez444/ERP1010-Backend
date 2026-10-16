@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
+import os
 from pathlib import Path
 from decouple import config
 
@@ -82,6 +83,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'core.tenant_middleware.TenantMiddleware',
+    'apps.finance.middleware.FinanceTimezoneMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -147,6 +149,7 @@ CORS_ALLOW_HEADERS = [
     "x-csrftoken",
     "x-requested-with",
     "x-tenant-id",  # VERY IMPORTANT
+    "x-api-key",    # Finance API keys (Finance → Settings → API & webhooks)
 ]
 
 CORS_ALLOW_CREDENTIALS = True
@@ -165,6 +168,7 @@ USE_TZ = True
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
+        'apps.finance.apikeys.ApiKeyAuthentication',   # only answers on /api/finance/; everything else ignores it
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
     'DEFAULT_PERMISSION_CLASSES': (
@@ -207,3 +211,21 @@ MEDIA_ROOT = BASE_DIR / "media"
 X_FRAME_OPTIONS = 'ALLOWALL'
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Finance & Accounts
+# ─────────────────────────────────────────────────────────────────────────────
+# Finance reads a few optional keys straight from the environment (AI bill reading, e-invoice GSP, bank-feed
+# passwords, sign-in links). Put them in the project's .env; they are copied into os.environ here.
+#   ANTHROPIC_API_KEY=...            GSP_BASE_URL=...  GSP_CLIENT_ID=...  GSP_CLIENT_SECRET=...
+#   EINV_USERNAME=...  EINV_PASSWORD=...  EINV_PUBLIC_KEY=C:\path\key.pem      FINANCE_PUBLIC_URL=https://erp.example.com
+_dotenv = Path(__file__).resolve().parents[2] / '.env'
+if _dotenv.exists():
+    for _line in _dotenv.read_text(encoding='utf-8').splitlines():
+        if '=' in _line and not _line.strip().startswith('#'):
+            _k, _v = _line.split('=', 1)
+            os.environ.setdefault(_k.strip(), _v.strip())
+
+FINANCE_TIME_ZONE = 'Asia/Kolkata'   # Finance requests use Indian time; the rest of the ERP keeps TIME_ZONE
+FINANCE_PUBLIC_URL = config('FINANCE_PUBLIC_URL', default='').rstrip('/')
+FINANCE_BACKUP_DIR = config('FINANCE_BACKUP_DIR', default=str(Path(__file__).resolve().parents[2] / 'backups'))
+EMAIL_TIMEOUT = 20
