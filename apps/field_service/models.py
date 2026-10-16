@@ -412,6 +412,10 @@ class ServiceTicket(TenantModelMixin):
         blank=True,
         help_text='Final resolution summary after ticket closure'
     )
+    rejection_reason = models.TextField(
+        blank=True,
+        help_text='Manager rejection feedback when reverting ticket resolution'
+    )
 
     status = models.CharField(
         max_length=20, choices=STATUS_CHOICES, default='UNASSIGNED'
@@ -436,7 +440,23 @@ class ServiceTicket(TenantModelMixin):
     @property
     def is_sla_breached(self):
         if self.sla_deadline and self.status not in ('RESOLVED', 'CLOSED', 'CANCELLED'):
-            return timezone.now() > self.sla_deadline
+            deadline = self.sla_deadline
+            if isinstance(deadline, str):
+                from django.utils.dateparse import parse_datetime, parse_date
+                parsed = parse_datetime(deadline)
+                if not parsed:
+                    d = parse_date(deadline)
+                    if d:
+                        import datetime
+                        parsed = datetime.datetime.combine(d, datetime.time.max)
+                deadline = parsed
+            if deadline:
+                if hasattr(deadline, 'tzinfo') and timezone.is_naive(deadline):
+                    deadline = timezone.make_aware(deadline)
+                try:
+                    return timezone.now() > deadline
+                except TypeError:
+                    return False
         return False
 
     def save(self, *args, **kwargs):
@@ -482,6 +502,7 @@ class ServiceVisit(TenantModelMixin):
     """
 
     STATUS_CHOICES = [
+        ('COMPLETED', 'Completed'),
         ('DRAFT', 'Draft'),
         ('SUBMITTED', 'Submitted'),
         ('APPROVED', 'Approved'),
@@ -547,7 +568,7 @@ class ServiceVisit(TenantModelMixin):
 
     # ── Approval ──
     status = models.CharField(
-        max_length=20, choices=STATUS_CHOICES, default='DRAFT'
+        max_length=20, choices=STATUS_CHOICES, default='COMPLETED'
     )
     approved_by = models.ForeignKey(
         User, on_delete=models.SET_NULL,
@@ -634,6 +655,16 @@ class ServiceVisit(TenantModelMixin):
             self.customer_rating = max(1, min(5, self.customer_rating))
 
         super().save(*args, **kwargs)
+
+        # Auto-advance linked ticket status to IN_PROGRESS when a visit is entered
+        if self.ticket_id:
+            try:
+                ticket = self.ticket
+                if ticket and ticket.status in ('UNASSIGNED', 'ASSIGNED'):
+                    ticket.status = 'IN_PROGRESS'
+                    ticket.save(update_fields=['status', 'updated_at'])
+            except Exception:
+                pass
 
     def __str__(self):
         return f"{self.visit_number} — {self.ticket}"

@@ -102,10 +102,10 @@ def calculate_profitability_report(tenant, user, query_params):
 
     report_items = []
     for contract in contracts:
-        # Sum cost of all APPROVED visits for this contract
-        approved_visits = [v for v in contract.visits.all() if v.status == 'APPROVED']
+        # Sum cost of all active/completed visits for this contract
+        active_visits = [v for v in contract.visits.all() if v.status in ('COMPLETED', 'APPROVED', 'SUBMITTED', 'DRAFT')]
         total_cost = Decimal('0.00')
-        for visit in approved_visits:
+        for visit in active_visits:
             total_cost += Decimal(str(round(visit.visit_cost, 2)))
 
         contract_val = contract.contract_value or Decimal('0.00')
@@ -397,7 +397,101 @@ class ServiceTicketViewSet(ModelPermissionMixin, TenantModelViewSet):
             )
             if not is_assigned:
                 raise PermissionDenied("You can only update tickets assigned to you.")
+
+            new_status = serializer.validated_data.get('status')
+            if new_status == 'CLOSED':
+                raise PermissionDenied("Field engineers cannot close tickets directly. Please submit the ticket for manager approval.")
         serializer.save()
+
+    @action(detail=True, methods=['post'], url_path='submit_resolution')
+    def submit_resolution(self, request, pk=None):
+        """
+        Field engineer or manager submits ticket for resolution approval.
+        Ticket transitions: IN_PROGRESS -> RESOLVED.
+        Payload:
+          - resolution_summary: string (optional)
+        """
+        ticket = self.get_object()
+        tenant_user = _get_tenant_user(request)
+        if tenant_user and tenant_user.role == 'employee':
+            is_assigned = (
+                ticket.assigned_engineer == request.user or
+                ticket.secondary_engineers.filter(id=request.user.id).exists()
+            )
+            if not is_assigned:
+                raise PermissionDenied("You can only submit resolution for tickets assigned to you.")
+
+        if ticket.status not in ('IN_PROGRESS', 'RESOLVED'):
+            raise ValidationError(
+                f"Cannot submit resolution for ticket with status '{ticket.status}'. Ticket must be IN_PROGRESS."
+            )
+
+        resolution_summary = request.data.get('resolution_summary', '').strip()
+        if resolution_summary:
+            ticket.resolution_summary = resolution_summary
+
+        ticket.status = 'RESOLVED'
+        ticket.rejection_reason = ''
+        ticket.save(update_fields=['status', 'resolution_summary', 'rejection_reason', 'updated_at'])
+
+        serializer = ServiceTicketSerializer(ticket, context={'request': request})
+        return Response({
+            "message": f"Ticket {ticket.ticket_number} submitted for manager approval.",
+            "ticket": serializer.data
+        })
+
+    @action(detail=True, methods=['post'], url_path='approve_closure')
+    def approve_closure(self, request, pk=None):
+        """
+        Manager only: approves ticket resolution and marks ticket as CLOSED.
+        Ticket transitions: RESOLVED -> CLOSED.
+        """
+        _require_manager_role(request, "approve and close service tickets")
+        ticket = self.get_object()
+
+        if ticket.status != 'RESOLVED':
+            raise ValidationError(
+                f"Cannot approve ticket with status '{ticket.status}'. Ticket must be in RESOLVED status."
+            )
+
+        ticket.status = 'CLOSED'
+        ticket.save(update_fields=['status', 'updated_at'])
+
+        serializer = ServiceTicketSerializer(ticket, context={'request': request})
+        return Response({
+            "message": f"Ticket {ticket.ticket_number} approved and marked CLOSED.",
+            "ticket": serializer.data
+        })
+
+    @action(detail=True, methods=['post'], url_path='reject_resolution')
+    def reject_resolution(self, request, pk=None):
+        """
+        Manager only: rejects resolution and reverts ticket back to IN_PROGRESS.
+        Ticket transitions: RESOLVED -> IN_PROGRESS.
+        Payload:
+          - rejection_reason: string (required)
+        """
+        _require_manager_role(request, "reject ticket resolution")
+        ticket = self.get_object()
+
+        if ticket.status != 'RESOLVED':
+            raise ValidationError(
+                f"Cannot reject ticket with status '{ticket.status}'. Ticket must be in RESOLVED status."
+            )
+
+        rejection_reason = request.data.get('rejection_reason', '').strip()
+        if not rejection_reason:
+            raise ValidationError({"rejection_reason": "Rejection reason is required when rejecting a ticket resolution."})
+
+        ticket.status = 'IN_PROGRESS'
+        ticket.rejection_reason = rejection_reason
+        ticket.save(update_fields=['status', 'rejection_reason', 'updated_at'])
+
+        serializer = ServiceTicketSerializer(ticket, context={'request': request})
+        return Response({
+            "message": f"Ticket {ticket.ticket_number} resolution rejected. Reverted back to IN_PROGRESS.",
+            "ticket": serializer.data
+        })
 
     @action(detail=True, methods=['post'], url_path='assign')
     def assign(self, request, pk=None):
@@ -414,8 +508,13 @@ class ServiceTicketViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         from django.contrib.auth.models import User
         try:
-            engineer = User.objects.get(id=engineer_id)
-        except (User.DoesNotExist, ValueError):
+            # Support EngineerProfile UUID or User ID
+            eng_profile = EngineerProfile.objects.filter(id=engineer_id).first()
+            if eng_profile and eng_profile.user:
+                engineer = eng_profile.user
+            else:
+                engineer = User.objects.get(id=int(engineer_id))
+        except (User.DoesNotExist, ValueError, TypeError):
             raise ValidationError({"assigned_engineer": "Engineer user not found."})
 
         # Ensure target engineer belongs to current tenant
@@ -423,11 +522,26 @@ class ServiceTicketViewSet(ModelPermissionMixin, TenantModelViewSet):
             raise ValidationError({"assigned_engineer": "User is not an active member of this organization."})
 
         ticket.assigned_engineer = engineer
-        ticket.status = 'ASSIGNED'
+        if ticket.visits.exists():
+            ticket.status = 'IN_PROGRESS'
+        elif ticket.status in ('UNASSIGNED', ''):
+            ticket.status = 'ASSIGNED'
 
         secondary_ids = request.data.get('secondary_engineers')
         if secondary_ids is not None:
-            ticket.secondary_engineers.set(secondary_ids)
+            resolved_secondary_ids = []
+            for sid in secondary_ids:
+                try:
+                    prof = EngineerProfile.objects.filter(id=sid).first()
+                    if prof and prof.user_id:
+                        uid = prof.user_id
+                    else:
+                        uid = int(sid)
+                    if uid != engineer.id and uid not in resolved_secondary_ids:
+                        resolved_secondary_ids.append(uid)
+                except Exception:
+                    pass
+            ticket.secondary_engineers.set(resolved_secondary_ids)
 
         ticket.save(update_fields=['assigned_engineer', 'status', 'updated_at'])
 
@@ -458,7 +572,7 @@ class ServiceVisitViewSet(ModelPermissionMixin, TenantModelViewSet):
     """
     queryset = ServiceVisit.objects.all().select_related(
         'ticket', 'service_contract', 'engineer', 'approved_by'
-    ).prefetch_related('instruments', 'spares_consumed', 'photos')
+    ).prefetch_related('instruments', 'spares_consumed', 'photos', 'ticket__secondary_engineers')
     serializer_class = ServiceVisitSerializer
     permission_classes = [IsAuthenticated]
 
@@ -471,11 +585,15 @@ class ServiceVisitViewSet(ModelPermissionMixin, TenantModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset().select_related(
             'ticket', 'service_contract', 'engineer', 'approved_by'
-        ).prefetch_related('instruments', 'spares_consumed', 'photos')
+        ).prefetch_related('instruments', 'spares_consumed', 'photos', 'ticket__secondary_engineers')
 
         tenant_user = _get_tenant_user(self.request)
         if tenant_user and tenant_user.role == 'employee':
-            queryset = queryset.filter(engineer=self.request.user)
+            queryset = queryset.filter(
+                Q(engineer=self.request.user) |
+                Q(ticket__assigned_engineer=self.request.user) |
+                Q(ticket__secondary_engineers=self.request.user)
+            ).distinct()
 
         status_param = self.request.query_params.get('status')
         if status_param:
@@ -511,11 +629,8 @@ class ServiceVisitViewSet(ModelPermissionMixin, TenantModelViewSet):
         if tenant_user and tenant_user.role == 'employee':
             if instance.engineer != self.request.user:
                 raise PermissionDenied("You can only update your own visits.")
-
-        if instance.status in ('APPROVED', 'SUBMITTED'):
-            raise PermissionDenied(
-                f"Cannot modify visit with status '{instance.status}'. Only DRAFT or REJECTED visits can be edited."
-            )
+            if instance.ticket and instance.ticket.status == 'CLOSED':
+                raise PermissionDenied("Cannot modify visits for a closed ticket.")
 
         serializer.save()
 
@@ -713,8 +828,9 @@ class OpenSiteViewSet(ModelPermissionMixin, TenantModelViewSet):
             'order',
             'primary_back_order',
             'linked_ticket',
+            'linked_ticket__assigned_engineer',
             'created_by',
-        ).prefetch_related('dispatches')
+        ).prefetch_related('dispatches', 'linked_ticket__secondary_engineers')
 
         status_param = self.request.query_params.get('status')
         if status_param:
@@ -769,11 +885,39 @@ class OpenSiteViewSet(ModelPermissionMixin, TenantModelViewSet):
         ticket_type = request.data.get('ticket_type', 'INSTALLATION')
         priority = request.data.get('priority', 'MEDIUM')
         assigned_engineer_id = request.data.get('assigned_engineer') or request.data.get('assigned_engineer_id')
+
+        if assigned_engineer_id:
+            try:
+                # If an EngineerProfile UUID was provided, look up the underlying user
+                eng_profile = EngineerProfile.objects.filter(id=assigned_engineer_id).first()
+                if eng_profile:
+                    assigned_engineer_id = eng_profile.user_id
+            except Exception:
+                pass
+            try:
+                assigned_engineer_id = int(assigned_engineer_id)
+            except (ValueError, TypeError):
+                assigned_engineer_id = None
+
+        secondary_ids = request.data.get('secondary_engineers') or []
+        resolved_secondary_ids = []
+        for sid in secondary_ids:
+            try:
+                prof = EngineerProfile.objects.filter(id=sid).first()
+                if prof and prof.user_id:
+                    uid = prof.user_id
+                else:
+                    uid = int(sid)
+                if uid != assigned_engineer_id and uid not in resolved_secondary_ids:
+                    resolved_secondary_ids.append(uid)
+            except Exception:
+                pass
+
         problem_description = request.data.get(
             'problem_description',
             f"On-site installation and commissioning for site {site.site_number} ({site.customer.company_name})."
         )
-        sla_deadline = request.data.get('sla_deadline')
+        sla_deadline = request.data.get('sla_deadline') or None
 
         with transaction.atomic():
             ticket = ServiceTicket.objects.create(
@@ -792,10 +936,14 @@ class OpenSiteViewSet(ModelPermissionMixin, TenantModelViewSet):
                 created_by=request.user
             )
 
+            if resolved_secondary_ids:
+                ticket.secondary_engineers.set(resolved_secondary_ids)
+
             site.linked_ticket = ticket
             site.status = 'TICKET_RAISED'
             site.save(update_fields=['linked_ticket', 'status', 'updated_at'])
 
+        ticket.refresh_from_db()
         ticket_data = ServiceTicketSerializer(ticket, context={'request': request}).data
         site_data = OpenSiteSerializer(site, context={'request': request}).data
 
@@ -811,12 +959,17 @@ class OpenSiteViewSet(ModelPermissionMixin, TenantModelViewSet):
         site = self.get_object()
         site.status = 'CLOSED'
         site.closed_at = timezone.now()
-        notes = request.data.get('notes')
+        notes = request.data.get('closure_remarks') or request.data.get('notes')
         if notes:
             site.notes = f"{site.notes}\n{notes}".strip() if site.notes else notes
         site.save(update_fields=['status', 'closed_at', 'notes', 'updated_at'])
 
         return Response(OpenSiteSerializer(site, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], url_path='close-site')
+    def close_site_alias(self, request, pk=None):
+        """Alias for close endpoint."""
+        return self.close_site(request, pk=pk)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -894,7 +1047,7 @@ class ServiceRequirementViewSet(ModelPermissionMixin, TenantModelViewSet):
         _require_manager_role(request, "review and decide on field service requirements")
         req = self.get_object()
 
-        decision = request.data.get('decision', '').strip().upper()
+        decision = (request.data.get('decision') or request.data.get('action') or '').strip().upper()
         valid_decisions = ('APPROVE_FREE', 'APPROVE_BILLABLE', 'REJECT', 'INFO_REQUESTED')
         if decision not in valid_decisions:
             raise ValidationError({
@@ -910,8 +1063,10 @@ class ServiceRequirementViewSet(ModelPermissionMixin, TenantModelViewSet):
         if decision == 'APPROVE_FREE':
             req.status = 'APPROVED_FREE'
             req.save()
+            msg = f"Requirement {req.requirement_number} approved as free supply under warranty/contract."
             return Response({
-                "message": f"Requirement {req.requirement_number} approved as free supply under warranty/contract.",
+                "message": msg,
+                "detail": msg,
                 "requirement": ServiceRequirementSerializer(req, context={'request': request}).data
             })
 
@@ -958,10 +1113,14 @@ class ServiceRequirementViewSet(ModelPermissionMixin, TenantModelViewSet):
             req.created_service_enquiry = enquiry
             req.save()
 
+            msg = f"Requirement {req.requirement_number} approved as billable. Generated Service Enquiry {enquiry.enquiry_number}."
+            serializer_ctx = {'request': request}
             return Response({
-                "message": f"Requirement {req.requirement_number} approved as billable. Generated Service Enquiry {enquiry.enquiry_number}.",
-                "requirement": ServiceRequirementSerializer(req, context={'request': request}).data,
-                "service_enquiry": ServiceEnquirySerializer(enquiry, context={'request': request}).data
+                "message": msg,
+                "detail": msg,
+                "requirement": ServiceRequirementSerializer(req, context=serializer_ctx).data,
+                "service_enquiry": ServiceEnquirySerializer(enquiry, context=serializer_ctx).data,
+                "enquiry": ServiceEnquirySerializer(enquiry, context=serializer_ctx).data
             })
 
         elif decision == 'REJECT':
@@ -969,16 +1128,20 @@ class ServiceRequirementViewSet(ModelPermissionMixin, TenantModelViewSet):
                 raise ValidationError({'manager_notes': 'Notes/reason required when rejecting a requirement.'})
             req.status = 'REJECTED'
             req.save()
+            msg = f"Requirement {req.requirement_number} rejected."
             return Response({
-                "message": f"Requirement {req.requirement_number} rejected.",
+                "message": msg,
+                "detail": msg,
                 "requirement": ServiceRequirementSerializer(req, context={'request': request}).data
             })
 
         elif decision == 'INFO_REQUESTED':
             req.status = 'INFO_REQUESTED'
             req.save()
+            msg = f"Requirement {req.requirement_number} returned to engineer for clarification."
             return Response({
-                "message": f"Requirement {req.requirement_number} returned to engineer for clarification.",
+                "message": msg,
+                "detail": msg,
                 "requirement": ServiceRequirementSerializer(req, context={'request': request}).data
             })
 
