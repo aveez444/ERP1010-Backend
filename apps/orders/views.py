@@ -35,7 +35,8 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
                 Q(quotation__enquiry__assigned_to=self.request.user) |
                 Q(quotation__enquiry__created_by=self.request.user) |
                 Q(quotation__enquiry__sales_rep=self.request.user) |
-                Q(quotation__enquiry__regional_manager=self.request.user)
+                Q(quotation__enquiry__regional_manager=self.request.user) |
+                Q(quotation__enquiry__proposal_engineer=self.request.user)
             ).distinct()
 
         oa_number = self.request.query_params.get("oa_number")
@@ -171,16 +172,20 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
         logger = logging.getLogger(__name__)
         logger.info(f"Creating OA for quotation {quotation.quotation_number}: po_date={po_date_str}, po_number={po_number}")
 
+        division_val = quotation.enquiry.division if (quotation.enquiry and quotation.enquiry.division) else "LQP"
+        order_type_val = quotation.enquiry.order_type if (quotation.enquiry and quotation.enquiry.order_type) else ""
+
         transport_details = {
             "order_number":          order_num,
             "order_book_number":     order_num,
             "order_type":            "std.mfg.comp",
+            "order_type_display":    order_type_val,
             "order_date":            po_date_str,  # PO date becomes order date
             "quote_date":            str(quotation.created_at.date()) if quotation.created_at else "",
             "customer_po_number":    po_number,
             "po_date":               po_date_str,  # 🔥 Store PO date explicitly
             "expected_delivery_date": "",
-            "division":              "LQP",
+            "division":              division_val,
             "project_type":          "",
             "mode_of_transport":     "By Road",
             "preferred_transporter": "Will be intimated later",
@@ -292,7 +297,8 @@ class OrderViewSet(ModelPermissionMixin, TenantModelViewSet):
                 Q(oa__quotation__enquiry__assigned_to=self.request.user) |
                 Q(oa__quotation__enquiry__created_by=self.request.user) |
                 Q(oa__quotation__enquiry__sales_rep=self.request.user) |
-                Q(oa__quotation__enquiry__regional_manager=self.request.user)
+                Q(oa__quotation__enquiry__regional_manager=self.request.user) |
+                Q(oa__quotation__enquiry__proposal_engineer=self.request.user)
             ).distinct()
 
         return queryset

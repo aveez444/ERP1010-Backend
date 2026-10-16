@@ -101,6 +101,7 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
     
     regional_manager_name = serializers.SerializerMethodField(read_only=True)
     sales_rep_name = serializers.SerializerMethodField(read_only=True)
+    proposal_engineer_name = serializers.SerializerMethodField(read_only=True)
     assigned_to_name = serializers.SerializerMethodField(read_only=True)
     created_by_name = serializers.SerializerMethodField(read_only=True)
     
@@ -128,6 +129,12 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
         if obj.sales_rep:
             full = f"{obj.sales_rep.first_name or ''} {obj.sales_rep.last_name or ''}".strip()
             return full or obj.sales_rep.username
+        return None
+
+    def get_proposal_engineer_name(self, obj):
+        if obj.proposal_engineer:
+            full = f"{obj.proposal_engineer.first_name or ''} {obj.proposal_engineer.last_name or ''}".strip()
+            return full or obj.proposal_engineer.username
         return None
     
     def get_assigned_to_name(self, obj):

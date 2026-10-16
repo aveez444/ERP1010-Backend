@@ -24,7 +24,7 @@ from .serializers import (
 class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
 
     queryset = Enquiry.objects.select_related(
-        'customer', 'assigned_to', 'created_by', 'sales_rep', 'regional_manager'
+        'customer', 'assigned_to', 'created_by', 'sales_rep', 'regional_manager', 'proposal_engineer'
     ).prefetch_related('follow_ups', 'follow_ups__follow_up_by')
     serializer_class = EnquirySerializer
     permission_classes = [IsAuthenticated]
@@ -47,7 +47,8 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
                 Q(assigned_to=self.request.user) |
                 Q(created_by=self.request.user) |
                 Q(sales_rep=self.request.user) |
-                Q(regional_manager=self.request.user)
+                Q(regional_manager=self.request.user) |
+                Q(proposal_engineer=self.request.user)
             ).distinct()
         return queryset
 

@@ -92,12 +92,37 @@ class Enquiry(TenantModelMixin):
         related_name='regional_enquiries'
     )
 
+    ORDER_TYPE_CHOICES = [
+        ('SWAS Sampling Systems', 'SWAS Sampling Systems'),
+        ('Environmental', 'Environmental'),
+        ('Analytics', 'Analytics'),
+        ('Steam Engineering', 'Steam Engineering'),
+    ]
+
+    DIVISION_CHOICES = [
+        ('LQP', 'LQP'),
+        ('Engineering', 'Engineering'),
+        ('Manufacturing', 'Manufacturing'),
+        ('Services', 'Services'),
+        ('Trading', 'Trading'),
+    ]
+
     # ── Field / Site Sales Representative who brought this enquiry (optional / null if direct) ──
     sales_rep = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='sales_rep_enquiries',
         help_text="Field / Site Sales Representative who gathered this lead or enquiry."
     )
+
+    # ── Proposal Engineer assigned to the enquiry (optional) ──
+    proposal_engineer = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='proposal_enquiries',
+        help_text="Proposal Engineer assigned to the enquiry."
+    )
+
+    order_type = models.CharField(max_length=50, choices=ORDER_TYPE_CHOICES, blank=True, default='')
+    division = models.CharField(max_length=50, choices=DIVISION_CHOICES, blank=True, default='')
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='NEW')
     rejection_reason = models.TextField(blank=True)
@@ -194,7 +219,8 @@ class Enquiry(TenantModelMixin):
                 **{field: updated_data.get(field, getattr(self, field)) 
                    for field in ['customer', 'subject', 'product_name', 'assigned_to', 'priority',
                                 'enquiry_type', 'source_of_enquiry', 'due_date', 'target_submission_date',
-                                'prospective_value', 'currency', 'region', 'regional_manager', 'status',
+                                'prospective_value', 'currency', 'region', 'regional_manager',
+                                'sales_rep', 'proposal_engineer', 'order_type', 'division', 'status',
                                 'rejection_reason', 'emd_amount', 'dd_pbg', 'emd_due_date', 'tender_number',
                                 'transaction_id', 'emd_return_amount', 'emd_return_date', 'enquiry_date']}
             )

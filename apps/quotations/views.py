@@ -19,7 +19,8 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
 
     queryset = Quotation.objects.select_related(
         'enquiry', 'enquiry__customer', 'enquiry__assigned_to', 
-        'enquiry__created_by', 'enquiry__sales_rep', 'enquiry__regional_manager'
+        'enquiry__created_by', 'enquiry__sales_rep', 'enquiry__regional_manager',
+        'enquiry__proposal_engineer'
     ).all()
     serializer_class = QuotationSerializer
     permission_classes = [IsAuthenticated]
@@ -33,13 +34,14 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
             tenant=self.request.tenant
         ).first()
 
-        # Employees see quotations of enquiries where they are assigned, created_by, sales_rep, or regional_manager
+        # Employees see quotations of enquiries where they are assigned, created_by, sales_rep, regional_manager, or proposal_engineer
         if tenant_user and tenant_user.role == "employee":
             return queryset.filter(
                 Q(enquiry__assigned_to=self.request.user) |
                 Q(enquiry__created_by=self.request.user) |
                 Q(enquiry__sales_rep=self.request.user) |
-                Q(enquiry__regional_manager=self.request.user)
+                Q(enquiry__regional_manager=self.request.user) |
+                Q(enquiry__proposal_engineer=self.request.user)
             ).distinct()
 
         return queryset
