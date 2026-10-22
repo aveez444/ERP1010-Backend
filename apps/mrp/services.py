@@ -37,6 +37,7 @@ def run_mrp(project, triggered_by):
     
     # Create MRP run
     mrp_run = MRPRun.objects.create(
+        tenant=project.tenant,
         project=project,
         bom=bom,
         status='RUNNING',
@@ -55,6 +56,23 @@ def run_mrp(project, triggered_by):
         for item_data in explosion:
             eng_item = item_data['item']
             inv_item = eng_item.inventory_item
+            if not inv_item:
+                from apps.inventory.models import ItemMaster, ItemType
+                inv_item, _ = ItemMaster.objects.get_or_create(
+                    tenant=project.tenant,
+                    name=eng_item.name,
+                    defaults={
+                        'item_type': ItemType.RAW_MATERIAL,
+                        'category': eng_item.category or 'General',
+                        'sub_category': eng_item.sub_category or '',
+                        'uom': eng_item.uom or 'NOS',
+                        'drawing_number': eng_item.drawing_number or '',
+                        'revision_number': eng_item.current_revision or '',
+                        'created_by': triggered_by,
+                    }
+                )
+                eng_item.inventory_item = inv_item
+                eng_item.save(update_fields=['inventory_item'])
             
             # Get available stock (QC PASSED, not reserved)
             available_qty = Decimal('0')
@@ -216,7 +234,7 @@ def convert_shortages_to_indent(mrp_run, line_ids=None, indent_type='PRODUCTION'
         raised_by=raised_by,
         indent_type=indent_type,
         department='Production',
-        notes=notes or f"Auto-created from MRP Run {mrp_run.run_number}",
+        remarks=notes or f"Auto-created from MRP Run {mrp_run.run_number}",
         status='DRAFT',  # Starts as draft for PM review
     )
     
@@ -228,8 +246,7 @@ def convert_shortages_to_indent(mrp_run, line_ids=None, indent_type='PRODUCTION'
             required_qty=mrp_line.shortage_qty,
             uom=mrp_line.uom,
             specifications=mrp_line.engineering_item.specification,
-            # Store reference to MRP line
-            # Could add mrp_line_id field to PurchaseIndentItem if needed
+            mrp_line=mrp_line,
         )
         
         # Mark MRP line as converted

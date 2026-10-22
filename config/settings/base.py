@@ -112,7 +112,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'apocorp_test_db',
+        'NAME': 'global_erp_db',
         'USER': 'postgres',
         'PASSWORD': '1',
         'HOST': 'localhost',

@@ -5,6 +5,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.vendors.models import Vendor
 from apps.vendors.serializers import VendorListSerializer
 from apps.inventory.serializers import ItemMasterListSerializer
 
@@ -43,7 +44,10 @@ class PurchaseIndentItemSerializer(serializers.ModelSerializer):
 
 
 class PurchaseIndentSerializer(serializers.ModelSerializer):
-    items          = PurchaseIndentItemSerializer(many=True)
+    items          = PurchaseIndentItemSerializer(many=True, required=False)
+    items_count    = serializers.SerializerMethodField()
+    project_name   = serializers.CharField(source='project.name', read_only=True, default='')
+    project_number = serializers.CharField(source='project.project_number', read_only=True, default='')
     raised_by_name = serializers.SerializerMethodField()
     approved_by_name = serializers.SerializerMethodField()
 
@@ -54,6 +58,9 @@ class PurchaseIndentSerializer(serializers.ModelSerializer):
             'indent_number', 'tenant', 'raised_by',
             'approved_by', 'approved_at', 'created_at', 'updated_at',
         )
+
+    def get_items_count(self, obj):
+        return obj.items.count()
 
     def get_raised_by_name(self, obj):
         return _user_name(obj.raised_by)
@@ -120,8 +127,11 @@ class RFQVendorSerializer(serializers.ModelSerializer):
 
 
 class RFQSerializer(serializers.ModelSerializer):
-    items       = RFQItemSerializer(many=True)
+    items       = RFQItemSerializer(many=True, required=False)
     rfq_vendors = RFQVendorSerializer(many=True, required=False)
+    vendors     = serializers.ListField(
+        child=serializers.UUIDField(), required=False, write_only=True
+    )
     created_by_name = serializers.SerializerMethodField()
 
     class Meta:
@@ -136,15 +146,39 @@ class RFQSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         items_data   = validated_data.pop('items', [])
         vendors_data = validated_data.pop('rfq_vendors', [])
+        vendors_ids  = validated_data.pop('vendors', [])
         request      = self.context.get('request')
         if request:
             validated_data['created_by'] = request.user
+            if 'tenant' not in validated_data and hasattr(request, 'tenant'):
+                validated_data['tenant'] = request.tenant
 
         rfq = RFQ.objects.create(**validated_data)
-        for item_data in items_data:
-            RFQItem.objects.create(rfq=rfq, **item_data)
-        for vendor_data in vendors_data:
-            RFQVendor.objects.create(rfq=rfq, **vendor_data)
+
+        # If items not passed explicitly, auto-carry from indent
+        if items_data:
+            for item_data in items_data:
+                RFQItem.objects.create(rfq=rfq, **item_data)
+        elif rfq.indent:
+            for indent_item in rfq.indent.items.all():
+                RFQItem.objects.create(
+                    rfq=rfq,
+                    item=indent_item.item,
+                    quantity=indent_item.required_qty,
+                    uom=indent_item.uom,
+                    specifications=indent_item.specifications or '',
+                )
+
+        # Vendors can be passed either as rfq_vendors or as list of vendor UUIDs
+        if vendors_data:
+            for vendor_data in vendors_data:
+                RFQVendor.objects.create(rfq=rfq, **vendor_data)
+        elif vendors_ids:
+            from apps.vendors.models import Vendor
+            for v_id in vendors_ids:
+                vendor = Vendor.objects.get(id=v_id, tenant=rfq.tenant)
+                RFQVendor.objects.create(rfq=rfq, vendor=vendor)
+
         return rfq
 
     @transaction.atomic
@@ -176,6 +210,8 @@ class RFQSerializer(serializers.ModelSerializer):
 class VendorQuotationItemSerializer(serializers.ModelSerializer):
     item_code = serializers.CharField(source='rfq_item.item.item_code', read_only=True)
     item_name = serializers.CharField(source='rfq_item.item.name',      read_only=True)
+    uom       = serializers.CharField(source='rfq_item.uom',            read_only=True)
+    quantity  = serializers.DecimalField(source='qty', max_digits=15, decimal_places=3, read_only=True)
 
     class Meta:
         model  = VendorQuotationItem
@@ -253,7 +289,8 @@ class PurchaseOrderItemSerializer(serializers.ModelSerializer):
 
 
 class PurchaseOrderSerializer(serializers.ModelSerializer):
-    items            = PurchaseOrderItemSerializer(many=True)
+    items            = PurchaseOrderItemSerializer(many=True, required=False)
+    vendor           = serializers.PrimaryKeyRelatedField(queryset=Vendor.objects.all(), required=False)
     vendor_name      = serializers.CharField(source='vendor.name',        read_only=True)
     vendor_code      = serializers.CharField(source='vendor.vendor_code', read_only=True)
     created_by_name  = serializers.SerializerMethodField()
@@ -275,6 +312,20 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
     def get_approved_by_name(self, obj):
         return _user_name(obj.approved_by)
 
+    def validate(self, attrs):
+        quotation = attrs.get('quotation')
+        vendor = attrs.get('vendor')
+        if not quotation and not vendor:
+            raise serializers.ValidationError({"vendor": "Vendor is required when no quotation is selected."})
+        if quotation:
+            if not vendor:
+                attrs['vendor'] = quotation.vendor
+            if not attrs.get('rfq'):
+                attrs['rfq'] = quotation.rfq
+            if not attrs.get('project') and quotation.rfq and quotation.rfq.indent and quotation.rfq.indent.project:
+                attrs['project'] = quotation.rfq.indent.project
+        return attrs
+
     def _recalculate_totals(self, items):
         sub_total = Decimal('0')
         tax_total = Decimal('0')
@@ -287,16 +338,52 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def create(self, validated_data):
-        items_data = validated_data.pop('items', [])
+        items_data = validated_data.pop('items', None)
         request    = self.context.get('request')
         if request:
             validated_data['created_by'] = request.user
+            if 'tenant' not in validated_data and hasattr(request, 'tenant'):
+                validated_data['tenant'] = request.tenant
+
+        quotation = validated_data.get('quotation')
+        if quotation:
+            if 'tenant' not in validated_data and quotation.tenant:
+                validated_data['tenant'] = quotation.tenant
+            if 'vendor' not in validated_data:
+                validated_data['vendor'] = quotation.vendor
+            if 'rfq' not in validated_data:
+                validated_data['rfq'] = quotation.rfq
+            if 'project' not in validated_data and quotation.rfq and quotation.rfq.indent and quotation.rfq.indent.project:
+                validated_data['project'] = quotation.rfq.indent.project
 
         po = PurchaseOrder.objects.create(**validated_data)
         po_items = []
-        for item_data in items_data:
-            pi = PurchaseOrderItem.objects.create(po=po, **item_data)
-            po_items.append(pi)
+
+        if items_data:
+            for item_data in items_data:
+                pi = PurchaseOrderItem.objects.create(po=po, **item_data)
+                po_items.append(pi)
+        elif quotation:
+            for q_item in quotation.items.select_related('rfq_item__item').all():
+                rfq_item = q_item.rfq_item
+                item = rfq_item.item
+                pi = PurchaseOrderItem.objects.create(
+                    po=po,
+                    item=item,
+                    item_description=rfq_item.specifications or item.description or '',
+                    quantity=q_item.qty,
+                    uom=rfq_item.uom,
+                    unit_price=q_item.unit_price,
+                    discount_pct=q_item.discount_pct,
+                    tax_group_code=item.tax_group_code or '',
+                    tax_pct=q_item.tax_pct,
+                    tax_amount=q_item.tax_amount,
+                    total_price=q_item.total_price,
+                    hsn_code=item.hsn_code or '',
+                    make=q_item.make or q_item.brand or '',
+                    drawing_ref=rfq_item.drawing_ref or '',
+                )
+                po_items.append(pi)
 
         sub, tax, total = self._recalculate_totals(po_items)
         po.sub_total   = sub

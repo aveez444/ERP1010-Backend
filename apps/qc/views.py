@@ -1,5 +1,6 @@
 # apps/qc/views.py
 
+from datetime import datetime, timedelta
 from django.db.models import Count, Q, Avg, F
 from django.utils import timezone
 from rest_framework import status
@@ -35,6 +36,32 @@ def _require_manager(request):
     tu = _get_tenant_user(request)
     if not tu or tu.role != 'manager':
         raise PermissionDenied("Only managers can perform this action.")
+
+
+def _filter_by_status(qs, params, field_name='status'):
+    status_list = params.getlist(field_name)
+    if status_list:
+        statuses = []
+        for s in status_list:
+            for item in s.split(','):
+                cleaned = item.strip().upper()
+                if cleaned:
+                    statuses.append(cleaned)
+        if statuses:
+            return qs.filter(**{f'{field_name}__in': statuses})
+    return qs
+
+
+def _parse_safe_date(d_str):
+    if not d_str or not isinstance(d_str, str):
+        return None
+    d_str = d_str.strip()
+    for fmt in ('%Y-%m-%d', '%d-%m-%Y', '%Y/%m/%d', '%d/%m/%Y'):
+        try:
+            return datetime.strptime(d_str, fmt).date()
+        except ValueError:
+            pass
+    return None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -88,22 +115,27 @@ class QCInspectionOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
         params = self.request.query_params
         tu = _get_tenant_user(self.request)
 
-        # Employees see only their assigned inspections
+        # Employees see assigned inspections OR unassigned inspections waiting to be started
         if tu and tu.role == 'employee':
-            qs = qs.filter(inspector=self.request.user)
+            qs = qs.filter(Q(inspector=self.request.user) | Q(inspector__isnull=True))
 
-        if params.get('status'):
-            qs = qs.filter(status=params['status'].upper())
+        qs = _filter_by_status(qs, params, 'status')
+        qs = _filter_by_status(qs, params, 'outcome')
+
         if params.get('qc_type'):
             qs = qs.filter(qc_type=params['qc_type'].upper())
         if params.get('reference_type'):
             qs = qs.filter(reference_type=params['reference_type'].upper())
-        if params.get('outcome'):
-            qs = qs.filter(outcome=params['outcome'].upper())
-        if params.get('date_from'):
-            qs = qs.filter(created_at__date__gte=params['date_from'])
-        if params.get('date_to'):
-            qs = qs.filter(created_at__date__lte=params['date_to'])
+        if params.get('reference_id'):
+            qs = qs.filter(reference_id=params['reference_id'])
+
+        date_from = _parse_safe_date(params.get('date_from'))
+        if date_from:
+            qs = qs.filter(created_at__date__gte=date_from)
+
+        date_to = _parse_safe_date(params.get('date_to'))
+        if date_to:
+            qs = qs.filter(created_at__date__lte=date_to)
 
         return qs.order_by('-created_at')
 
@@ -312,14 +344,18 @@ class NCRViewSet(ModelPermissionMixin, TenantModelViewSet):
         )
 
         params = self.request.query_params
-        if params.get('status'):
-            qs = qs.filter(status=params['status'].upper())
+        qs = _filter_by_status(qs, params, 'status')
+
         if params.get('disposition'):
             qs = qs.filter(disposition=params['disposition'].upper())
-        if params.get('date_from'):
-            qs = qs.filter(created_at__date__gte=params['date_from'])
-        if params.get('date_to'):
-            qs = qs.filter(created_at__date__lte=params['date_to'])
+
+        date_from = _parse_safe_date(params.get('date_from'))
+        if date_from:
+            qs = qs.filter(created_at__date__gte=date_from)
+
+        date_to = _parse_safe_date(params.get('date_to'))
+        if date_to:
+            qs = qs.filter(created_at__date__lte=date_to)
 
         return qs.order_by('-created_at')
 
@@ -382,10 +418,14 @@ class QCAnalyticsView(APIView):
         base_qs = QCInspectionOrder.objects.filter(
             tenant=tenant, status='COMPLETED'
         )
-        if params.get('date_from'):
-            base_qs = base_qs.filter(completed_at__date__gte=params['date_from'])
-        if params.get('date_to'):
-            base_qs = base_qs.filter(completed_at__date__lte=params['date_to'])
+        date_from = _parse_safe_date(params.get('date_from'))
+        if date_from:
+            base_qs = base_qs.filter(completed_at__date__gte=date_from)
+
+        date_to = _parse_safe_date(params.get('date_to'))
+        if date_to:
+            base_qs = base_qs.filter(completed_at__date__lte=date_to)
+
         if params.get('qc_type'):
             base_qs = base_qs.filter(qc_type=params['qc_type'].upper())
 
@@ -439,9 +479,7 @@ class QCAnalyticsView(APIView):
         )
 
         # ── 3. NCR ageing ─────────────────────────────────────────────────────
-        from django.utils import timezone as tz
-        import datetime
-        now = tz.now()
+        now = timezone.now()
         open_ncrs = NCR.objects.filter(tenant=tenant, status__in=['OPEN', 'UNDER_REVIEW'])
         ncr_ageing = {'0_7_days': 0, '8_30_days': 0, '31_60_days': 0, 'over_60_days': 0}
         ncr_details = []
@@ -472,8 +510,8 @@ class QCAnalyticsView(APIView):
         # ── 4. Weekly throughput (last 8 weeks) ───────────────────────────────
         throughput = []
         for week_offset in range(7, -1, -1):
-            week_start = (now - datetime.timedelta(weeks=week_offset + 1)).date()
-            week_end   = (now - datetime.timedelta(weeks=week_offset)).date()
+            week_start = (now - timedelta(weeks=week_offset + 1)).date()
+            week_end   = (now - timedelta(weeks=week_offset)).date()
             count = base_qs.filter(
                 completed_at__date__gte=week_start,
                 completed_at__date__lt=week_end,

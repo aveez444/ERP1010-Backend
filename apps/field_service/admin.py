@@ -166,13 +166,19 @@ class ServiceQuotationLineItemInline(admin.TabularInline):
     extra = 0
 
 
+class ServiceQuotationAttachmentInline(admin.TabularInline):
+    from .models import ServiceQuotationAttachment
+    model = ServiceQuotationAttachment
+    extra = 0
+
+
 @admin.register(ServiceQuotation)
 class ServiceQuotationAdmin(admin.ModelAdmin):
     list_display = ('quotation_number', 'enquiry', 'quotation_date', 'review_status', 'client_status', 'grand_total', 'created_at')
     list_filter = ('review_status', 'client_status', 'visibility')
     search_fields = ('quotation_number', 'enquiry__enquiry_number', 'enquiry__customer__company_name')
     raw_id_fields = ('enquiry', 'created_by')
-    inlines = [ServiceQuotationLineItemInline]
+    inlines = [ServiceQuotationLineItemInline, ServiceQuotationAttachmentInline]
 
 
 class ServiceOALineItemInline(admin.TabularInline):

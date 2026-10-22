@@ -140,6 +140,9 @@ class Quotation(TenantModelMixin):
                 self.quotation_number = f"QT{number:04d}IND"
         super().save(*args, **kwargs)
 
+    class Meta:
+        ordering = ['-created_at']
+
     def __str__(self):
         return self.quotation_number
 

@@ -412,6 +412,10 @@ class ServiceTicket(TenantModelMixin):
         blank=True,
         help_text='Final resolution summary after ticket closure'
     )
+    rejection_reason = models.TextField(
+        blank=True,
+        help_text='Manager rejection feedback when reverting ticket resolution'
+    )
 
     status = models.CharField(
         max_length=20, choices=STATUS_CHOICES, default='UNASSIGNED'
@@ -436,7 +440,23 @@ class ServiceTicket(TenantModelMixin):
     @property
     def is_sla_breached(self):
         if self.sla_deadline and self.status not in ('RESOLVED', 'CLOSED', 'CANCELLED'):
-            return timezone.now() > self.sla_deadline
+            deadline = self.sla_deadline
+            if isinstance(deadline, str):
+                from django.utils.dateparse import parse_datetime, parse_date
+                parsed = parse_datetime(deadline)
+                if not parsed:
+                    d = parse_date(deadline)
+                    if d:
+                        import datetime
+                        parsed = datetime.datetime.combine(d, datetime.time.max)
+                deadline = parsed
+            if deadline:
+                if hasattr(deadline, 'tzinfo') and timezone.is_naive(deadline):
+                    deadline = timezone.make_aware(deadline)
+                try:
+                    return timezone.now() > deadline
+                except TypeError:
+                    return False
         return False
 
     def save(self, *args, **kwargs):
@@ -482,6 +502,7 @@ class ServiceVisit(TenantModelMixin):
     """
 
     STATUS_CHOICES = [
+        ('COMPLETED', 'Completed'),
         ('DRAFT', 'Draft'),
         ('SUBMITTED', 'Submitted'),
         ('APPROVED', 'Approved'),
@@ -547,7 +568,7 @@ class ServiceVisit(TenantModelMixin):
 
     # ── Approval ──
     status = models.CharField(
-        max_length=20, choices=STATUS_CHOICES, default='DRAFT'
+        max_length=20, choices=STATUS_CHOICES, default='COMPLETED'
     )
     approved_by = models.ForeignKey(
         User, on_delete=models.SET_NULL,
@@ -634,6 +655,16 @@ class ServiceVisit(TenantModelMixin):
             self.customer_rating = max(1, min(5, self.customer_rating))
 
         super().save(*args, **kwargs)
+
+        # Auto-advance linked ticket status to IN_PROGRESS when a visit is entered
+        if self.ticket_id:
+            try:
+                ticket = self.ticket
+                if ticket and ticket.status in ('UNASSIGNED', 'ASSIGNED'):
+                    ticket.status = 'IN_PROGRESS'
+                    ticket.save(update_fields=['status', 'updated_at'])
+            except Exception:
+                pass
 
     def __str__(self):
         return f"{self.visit_number} — {self.ticket}"
@@ -1411,15 +1442,27 @@ class ServiceQuotation(TenantModelMixin):
 
     def recalculate_totals(self):
         """Calculates service_total, spare_total, tax_amount, and grand_total from line items."""
+        if hasattr(self, '_prefetched_objects_cache'):
+            self._prefetched_objects_cache.pop('line_items', None)
+
         s_total = Decimal('0')
         p_total = Decimal('0')
         tax = Decimal('0')
         for item in self.line_items.all():
+            base = Decimal(str(item.quantity or 0)) * Decimal(str(item.unit_price or 0))
+            line_tot = Decimal(str(item.line_total or 0))
+            if line_tot == Decimal('0') and base > Decimal('0'):
+                line_tot = base
+
+            line_tax = Decimal(str(item.tax_amount or 0))
+            if line_tax == Decimal('0') and base > Decimal('0') and item.tax_percent:
+                line_tax = base * (Decimal(str(item.tax_percent)) / Decimal('100'))
+
             if item.line_type == 'SERVICE':
-                s_total += Decimal(str(item.line_total or 0))
+                s_total += line_tot
             else:
-                p_total += Decimal(str(item.line_total or 0))
-            tax += Decimal(str(item.tax_amount or 0))
+                p_total += line_tot
+            tax += line_tax
 
         self.service_total = s_total
         self.spare_total = p_total
@@ -1519,6 +1562,21 @@ class ServiceQuotationLineItem(models.Model):
 
     def __str__(self):
         return f"{self.item_name} ({self.get_line_type_display()}) × {self.quantity}"
+
+
+class ServiceQuotationAttachment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    quotation = models.ForeignKey(
+        ServiceQuotation, on_delete=models.CASCADE, related_name="attachments"
+    )
+    file = models.FileField(upload_to="service_quotation_files/")
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['uploaded_at']
+
+    def __str__(self):
+        return f"{self.quotation.quotation_number} - {self.file.name}"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
