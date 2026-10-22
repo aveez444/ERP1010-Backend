@@ -21,7 +21,7 @@ from .models import (
     ServiceVisit, ServiceVisitInstrument, ServiceVisitSpare,
     ServiceDocument, ServiceVisitPhoto, OpenSite,
     ServiceRequirement, ServiceEnquiry,
-    ServiceQuotation, ServiceQuotationLineItem,
+    ServiceQuotation, ServiceQuotationLineItem, ServiceQuotationAttachment,
     ServiceOA, ServiceOALineItem,
 )
 
@@ -145,6 +145,12 @@ class ServiceContractSerializer(serializers.ModelSerializer):
     is_overrun = serializers.BooleanField(read_only=True)
     is_expired = serializers.BooleanField(read_only=True)
 
+    ticket_id = serializers.SerializerMethodField(read_only=True)
+    ticket_number = serializers.SerializerMethodField(read_only=True)
+    ticket_status = serializers.SerializerMethodField(read_only=True)
+    has_ticket = serializers.SerializerMethodField(read_only=True)
+    assigned_engineer_name = serializers.SerializerMethodField(read_only=True)
+
     class Meta:
         model = ServiceContract
         fields = [
@@ -154,6 +160,8 @@ class ServiceContractSerializer(serializers.ModelSerializer):
             'order',
             'order_number',
             'oa_line_item',
+            'service_oa',
+            'service_oa_line_item',
             'customer',
             'customer_name',
             'customer_code',
@@ -176,9 +184,35 @@ class ServiceContractSerializer(serializers.ModelSerializer):
             'sac_code',
             'status',
             'status_display',
+            'ticket_id',
+            'ticket_number',
+            'ticket_status',
+            'has_ticket',
+            'assigned_engineer_name',
             'created_at',
             'updated_at',
         ]
+
+    def get_ticket_id(self, obj):
+        ticket = obj.tickets.first()
+        return str(ticket.id) if ticket else None
+
+    def get_ticket_number(self, obj):
+        ticket = obj.tickets.first()
+        return ticket.ticket_number if ticket else None
+
+    def get_ticket_status(self, obj):
+        ticket = obj.tickets.first()
+        return ticket.status if ticket else None
+
+    def get_has_ticket(self, obj):
+        return obj.tickets.exists()
+
+    def get_assigned_engineer_name(self, obj):
+        ticket = obj.tickets.first()
+        if ticket and ticket.assigned_engineer:
+            return ticket.assigned_engineer.get_full_name() or ticket.assigned_engineer.username
+        return None
         read_only_fields = [
             'id',
             'tenant',
@@ -209,6 +243,11 @@ class ServiceContractListSerializer(serializers.ModelSerializer):
     is_overrun = serializers.BooleanField(read_only=True)
     is_expired = serializers.BooleanField(read_only=True)
 
+    ticket_id = serializers.SerializerMethodField(read_only=True)
+    ticket_number = serializers.SerializerMethodField(read_only=True)
+    ticket_status = serializers.SerializerMethodField(read_only=True)
+    has_ticket = serializers.SerializerMethodField(read_only=True)
+
     class Meta:
         model = ServiceContract
         fields = [
@@ -216,6 +255,7 @@ class ServiceContractListSerializer(serializers.ModelSerializer):
             'contract_number',
             'order',
             'order_number',
+            'service_oa',
             'customer',
             'customer_name',
             'customer_code',
@@ -230,12 +270,31 @@ class ServiceContractListSerializer(serializers.ModelSerializer):
             'region',
             'status',
             'status_display',
+            'ticket_id',
+            'ticket_number',
+            'ticket_status',
+            'has_ticket',
             'start_date',
             'end_date',
             'is_overrun',
             'is_expired',
             'created_at',
         ]
+
+    def get_ticket_id(self, obj):
+        ticket = obj.tickets.first()
+        return str(ticket.id) if ticket else None
+
+    def get_ticket_number(self, obj):
+        ticket = obj.tickets.first()
+        return ticket.ticket_number if ticket else None
+
+    def get_ticket_status(self, obj):
+        ticket = obj.tickets.first()
+        return ticket.status if ticket else None
+
+    def get_has_ticket(self, obj):
+        return obj.tickets.exists()
         read_only_fields = fields
 
 
@@ -322,6 +381,19 @@ class ServiceTicketSerializer(serializers.ModelSerializer):
             'updated_at',
         ]
 
+    def validate(self, attrs):
+        service_contract = attrs.get('service_contract')
+        if service_contract:
+            existing = ServiceTicket.objects.filter(service_contract=service_contract)
+            if self.instance:
+                existing = existing.exclude(pk=self.instance.pk)
+            existing_ticket = existing.first()
+            if existing_ticket:
+                raise serializers.ValidationError({
+                    "service_contract": f"A service ticket ({existing_ticket.ticket_number}) already exists for contract {service_contract.contract_number}. Each service contract can only have 1 ticket."
+                })
+        return attrs
+
     def get_assigned_engineer_name(self, obj):
         if obj.assigned_engineer:
             return obj.assigned_engineer.get_full_name() or obj.assigned_engineer.username
@@ -397,6 +469,19 @@ class ServiceTicketListSerializer(serializers.ModelSerializer):
             'created_at',
         ]
         read_only_fields = fields
+
+    def validate(self, attrs):
+        service_contract = attrs.get('service_contract')
+        if service_contract:
+            existing = ServiceTicket.objects.filter(service_contract=service_contract)
+            if self.instance:
+                existing = existing.exclude(pk=self.instance.pk)
+            existing_ticket = existing.first()
+            if existing_ticket:
+                raise serializers.ValidationError({
+                    "service_contract": f"A service ticket ({existing_ticket.ticket_number}) already exists for contract {service_contract.contract_number}. Each service contract can only have 1 ticket."
+                })
+        return attrs
 
     def get_assigned_engineer_name(self, obj):
         if obj.assigned_engineer:
@@ -1340,6 +1425,7 @@ class ServiceEnquirySerializer(serializers.ModelSerializer):
 # ─────────────────────────────────────────────────────────────────────────────
 
 class ServiceQuotationLineItemSerializer(serializers.ModelSerializer):
+    id = serializers.UUIDField(required=False)
     product_name = serializers.CharField(source='product.name', read_only=True, allow_null=True)
     line_type_display = serializers.CharField(source='get_line_type_display', read_only=True)
     service_type_display = serializers.CharField(source='get_service_type_display', read_only=True)
@@ -1373,11 +1459,42 @@ class ServiceQuotationLineItemSerializer(serializers.ModelSerializer):
             'tax_amount',
             'line_total',
         ]
-        read_only_fields = ['id', 'tax_amount', 'line_total']
+        read_only_fields = ['quotation', 'tax_amount', 'line_total']
+
+
+class ServiceQuotationAttachmentSerializer(serializers.ModelSerializer):
+    file_url = serializers.SerializerMethodField()
+    file_name = serializers.SerializerMethodField()
+    file_size = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ServiceQuotationAttachment
+        fields = ['id', 'file', 'file_url', 'file_name', 'file_size', 'uploaded_at']
+        read_only_fields = ['id', 'uploaded_at']
+
+    def get_file_url(self, obj):
+        request = self.context.get('request')
+        if obj.file:
+            if request:
+                return request.build_absolute_uri(obj.file.url)
+            return obj.file.url
+        return None
+
+    def get_file_name(self, obj):
+        if obj.file:
+            return obj.file.name.split('/')[-1]
+        return None
+
+    def get_file_size(self, obj):
+        try:
+            return obj.file.size
+        except Exception:
+            return None
 
 
 class ServiceQuotationSerializer(serializers.ModelSerializer):
     line_items = ServiceQuotationLineItemSerializer(many=True, required=False)
+    attachments = ServiceQuotationAttachmentSerializer(many=True, read_only=True)
     enquiry_number = serializers.CharField(source='enquiry.enquiry_number', read_only=True)
     enquiry_subject = serializers.CharField(source='enquiry.subject', read_only=True)
     customer_name = serializers.CharField(source='enquiry.customer.company_name', read_only=True)
@@ -1388,6 +1505,7 @@ class ServiceQuotationSerializer(serializers.ModelSerializer):
     soa_number = serializers.SerializerMethodField(read_only=True)
     soa_id = serializers.SerializerMethodField(read_only=True)
     po_attachment_url = serializers.SerializerMethodField(read_only=True)
+    po_attachment_name = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = ServiceQuotation
@@ -1406,6 +1524,7 @@ class ServiceQuotationSerializer(serializers.ModelSerializer):
             'po_date',
             'po_attachment',
             'po_attachment_url',
+            'po_attachment_name',
             'review_status',
             'review_status_display',
             'visibility',
@@ -1428,6 +1547,7 @@ class ServiceQuotationSerializer(serializers.ModelSerializer):
             'soa_number',
             'soa_id',
             'line_items',
+            'attachments',
             'created_by',
             'created_by_name',
             'created_at',
@@ -1469,19 +1589,37 @@ class ServiceQuotationSerializer(serializers.ModelSerializer):
             return obj.po_attachment.url
         return None
 
+    def get_po_attachment_name(self, obj):
+        if obj.po_attachment:
+            return obj.po_attachment.name.split('/')[-1]
+        return None
+
     @transaction.atomic
     def create(self, validated_data):
+        enquiry = validated_data.get('enquiry')
+        if enquiry and enquiry.quotations.exists():
+            raise serializers.ValidationError({
+                "enquiry": f"A service quotation already exists for enquiry {enquiry.enquiry_number}. Each enquiry can have only 1 quotation."
+            })
         line_items_data = validated_data.pop('line_items', [])
         request = self.context.get('request')
         if request and request.user and not validated_data.get('created_by'):
             validated_data['created_by'] = request.user
+        if not validated_data.get('tenant') and enquiry and hasattr(enquiry, 'tenant'):
+            validated_data['tenant'] = enquiry.tenant
 
         quotation = ServiceQuotation.objects.create(**validated_data)
 
         for item_data in line_items_data:
-            ServiceQuotationLineItem.objects.create(quotation=quotation, **item_data)
+            item_clean = {k: v for k, v in item_data.items() if k not in ('id', 'quotation')}
+            ServiceQuotationLineItem.objects.create(quotation=quotation, **item_clean)
 
         quotation.recalculate_totals()
+
+        if enquiry and enquiry.status == 'NEW':
+            enquiry.status = 'QUOTED'
+            enquiry.save(update_fields=['status', 'updated_at'])
+
         return quotation
 
     @transaction.atomic
@@ -1493,11 +1631,14 @@ class ServiceQuotationSerializer(serializers.ModelSerializer):
         instance.save()
 
         if line_items_data is not None:
+            if hasattr(instance, '_prefetched_objects_cache'):
+                instance._prefetched_objects_cache.pop('line_items', None)
+
             existing_items = {str(item.id): item for item in instance.line_items.all()}
             kept_ids = set()
 
             for item_data in line_items_data:
-                item_id = str(item_data.get('id', ''))
+                item_id = str(item_data.get('id', '')) if item_data.get('id') else ''
                 if item_id and item_id in existing_items:
                     item_obj = existing_items[item_id]
                     for k, v in item_data.items():
@@ -1511,7 +1652,14 @@ class ServiceQuotationSerializer(serializers.ModelSerializer):
                     kept_ids.add(str(new_item.id))
 
             instance.line_items.exclude(id__in=kept_ids).delete()
+
+            if hasattr(instance, '_prefetched_objects_cache'):
+                instance._prefetched_objects_cache.pop('line_items', None)
+
             instance.recalculate_totals()
+
+            if hasattr(instance, '_prefetched_objects_cache'):
+                instance._prefetched_objects_cache.pop('line_items', None)
 
         return instance
 

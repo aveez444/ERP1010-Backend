@@ -21,7 +21,7 @@ from .models import (
     ServiceVisit, ServiceVisitInstrument, ServiceVisitSpare,
     ServiceDocument, ServiceVisitPhoto, OpenSite,
     ServiceRequirement, ServiceEnquiry,
-    ServiceQuotation, ServiceQuotationLineItem,
+    ServiceQuotation, ServiceQuotationLineItem, ServiceQuotationAttachment,
     ServiceOA, ServiceOALineItem,
 )
 from .serializers import (
@@ -33,6 +33,7 @@ from .serializers import (
     ProfitabilityReportSerializer, OpenSiteSerializer,
     ServiceRequirementSerializer, ServiceEnquirySerializer,
     ServiceQuotationSerializer, ServiceQuotationLineItemSerializer,
+    ServiceQuotationAttachmentSerializer,
     ServiceOASerializer, ServiceOALineItemSerializer,
 )
 
@@ -51,6 +52,54 @@ def _require_manager_role(request, action_description="perform this action"):
     if not tenant_user or tenant_user.role != 'manager':
         raise PermissionDenied(f"Only managers are allowed to {action_description}.")
     return tenant_user
+
+
+def _resolve_engineer_user(eng_id):
+    """
+    Safely resolves an engineer reference to a Django User instance.
+    Accepts:
+      - User integer ID (e.g. 2, '2')
+      - EngineerProfile UUID or UUID string (e.g. '21c6613f-16d8-4d65-8a08-33ade3dc141b')
+      - User instance
+    Prevents django.core.exceptions.ValidationError when filtering UUIDField with integer IDs.
+    """
+    if not eng_id:
+        return None
+    from django.contrib.auth.models import User
+    if isinstance(eng_id, User):
+        return eng_id
+
+    import uuid as uuid_lib
+    from django.core.exceptions import ValidationError as DjangoValidationError
+
+    # 1. Try if it's a valid UUID (meaning it's an EngineerProfile UUID)
+    try:
+        val_uuid = uuid_lib.UUID(str(eng_id).strip())
+        ep = EngineerProfile.objects.filter(id=val_uuid).first()
+        if ep and ep.user:
+            return ep.user
+    except (ValueError, TypeError, AttributeError, DjangoValidationError):
+        pass
+
+    # 2. Try integer or integer string (User PK)
+    try:
+        val_int = int(str(eng_id).strip())
+        u = User.objects.filter(id=val_int).first()
+        if u:
+            return u
+    except (ValueError, TypeError):
+        pass
+
+    # 3. Try EngineerProfile by user_id if needed
+    try:
+        val_int = int(str(eng_id).strip())
+        ep = EngineerProfile.objects.filter(user_id=val_int).first()
+        if ep and ep.user:
+            return ep.user
+    except (ValueError, TypeError, DjangoValidationError):
+        pass
+
+    return None
 
 
 def calculate_profitability_report(tenant, user, query_params):
@@ -287,6 +336,14 @@ class ServiceContractViewSet(ModelPermissionMixin, TenantModelViewSet):
         if customer_id:
             queryset = queryset.filter(customer_id=customer_id)
 
+        service_oa = self.request.query_params.get('service_oa')
+        if service_oa:
+            queryset = queryset.filter(service_oa_id=service_oa)
+
+        order_id = self.request.query_params.get('order')
+        if order_id:
+            queryset = queryset.filter(order_id=order_id)
+
         region = self.request.query_params.get('region')
         if region:
             queryset = queryset.filter(region__iexact=region)
@@ -379,9 +436,20 @@ class ServiceTicketViewSet(ModelPermissionMixin, TenantModelViewSet):
         if assigned_engineer_id:
             queryset = queryset.filter(assigned_engineer_id=assigned_engineer_id)
 
+        service_contract_id = self.request.query_params.get('service_contract')
+        if service_contract_id:
+            queryset = queryset.filter(service_contract_id=service_contract_id)
+
         return queryset
 
     def perform_create(self, serializer):
+        service_contract = serializer.validated_data.get('service_contract')
+        if service_contract:
+            existing_ticket = ServiceTicket.objects.filter(service_contract=service_contract).first()
+            if existing_ticket:
+                raise ValidationError({
+                    "service_contract": f"A service ticket ({existing_ticket.ticket_number}) already exists for this contract. Only 1 ticket is allowed per contract."
+                })
         serializer.save(
             tenant=self.request.tenant,
             created_by=self.request.user
@@ -498,23 +566,16 @@ class ServiceTicketViewSet(ModelPermissionMixin, TenantModelViewSet):
         """
         Assign an engineer to this ticket and update status to ASSIGNED.
         Payload:
-          - assigned_engineer / engineer: User UUID (required)
-          - secondary_engineers: array of User UUIDs (optional)
+          - assigned_engineer / engineer: User ID or EngineerProfile UUID (required)
+          - secondary_engineers: array of User IDs or EngineerProfile UUIDs (optional)
         """
         ticket = self.get_object()
         engineer_id = request.data.get('assigned_engineer') or request.data.get('engineer')
         if not engineer_id:
             raise ValidationError({"assigned_engineer": "Engineer ID is required."})
 
-        from django.contrib.auth.models import User
-        try:
-            # Support EngineerProfile UUID or User ID
-            eng_profile = EngineerProfile.objects.filter(id=engineer_id).first()
-            if eng_profile and eng_profile.user:
-                engineer = eng_profile.user
-            else:
-                engineer = User.objects.get(id=int(engineer_id))
-        except (User.DoesNotExist, ValueError, TypeError):
+        engineer = _resolve_engineer_user(engineer_id)
+        if not engineer:
             raise ValidationError({"assigned_engineer": "Engineer user not found."})
 
         # Ensure target engineer belongs to current tenant
@@ -531,16 +592,10 @@ class ServiceTicketViewSet(ModelPermissionMixin, TenantModelViewSet):
         if secondary_ids is not None:
             resolved_secondary_ids = []
             for sid in secondary_ids:
-                try:
-                    prof = EngineerProfile.objects.filter(id=sid).first()
-                    if prof and prof.user_id:
-                        uid = prof.user_id
-                    else:
-                        uid = int(sid)
-                    if uid != engineer.id and uid not in resolved_secondary_ids:
-                        resolved_secondary_ids.append(uid)
-                except Exception:
-                    pass
+                sec_user = _resolve_engineer_user(sid)
+                if sec_user and sec_user.id != engineer.id and sec_user.id not in resolved_secondary_ids:
+                    if TenantUser.objects.filter(user=sec_user, tenant=request.tenant, is_active=True).exists():
+                        resolved_secondary_ids.append(sec_user.id)
             ticket.secondary_engineers.set(resolved_secondary_ids)
 
         ticket.save(update_fields=['assigned_engineer', 'status', 'updated_at'])
@@ -887,31 +942,15 @@ class OpenSiteViewSet(ModelPermissionMixin, TenantModelViewSet):
         assigned_engineer_id = request.data.get('assigned_engineer') or request.data.get('assigned_engineer_id')
 
         if assigned_engineer_id:
-            try:
-                # If an EngineerProfile UUID was provided, look up the underlying user
-                eng_profile = EngineerProfile.objects.filter(id=assigned_engineer_id).first()
-                if eng_profile:
-                    assigned_engineer_id = eng_profile.user_id
-            except Exception:
-                pass
-            try:
-                assigned_engineer_id = int(assigned_engineer_id)
-            except (ValueError, TypeError):
-                assigned_engineer_id = None
+            resolved_lead = _resolve_engineer_user(assigned_engineer_id)
+            assigned_engineer_id = resolved_lead.id if resolved_lead else None
 
         secondary_ids = request.data.get('secondary_engineers') or []
         resolved_secondary_ids = []
         for sid in secondary_ids:
-            try:
-                prof = EngineerProfile.objects.filter(id=sid).first()
-                if prof and prof.user_id:
-                    uid = prof.user_id
-                else:
-                    uid = int(sid)
-                if uid != assigned_engineer_id and uid not in resolved_secondary_ids:
-                    resolved_secondary_ids.append(uid)
-            except Exception:
-                pass
+            sec_user = _resolve_engineer_user(sid)
+            if sec_user and sec_user.id != assigned_engineer_id and sec_user.id not in resolved_secondary_ids:
+                resolved_secondary_ids.append(sec_user.id)
 
         problem_description = request.data.get(
             'problem_description',
@@ -1198,6 +1237,16 @@ class ServiceEnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
         """
         enquiry = self.get_object()
 
+        # Enforce single quotation per enquiry rule
+        if enquiry.quotations.exists():
+            existing_quotation = enquiry.quotations.first()
+            return Response({
+                "message": f"A service quotation ({existing_quotation.quotation_number}) has already been generated for this enquiry.",
+                "quotation": ServiceQuotationSerializer(existing_quotation, context={'request': request}).data,
+                "quotation_id": str(existing_quotation.id),
+                "quotation_number": existing_quotation.quotation_number
+            }, status=status.HTTP_400_BAD_REQUEST)
+
         quotation = ServiceQuotation.objects.create(
             tenant=enquiry.tenant,
             enquiry=enquiry,
@@ -1249,7 +1298,9 @@ class ServiceEnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         return Response({
             "message": f"Generated draft Service Quotation {quotation.quotation_number} from enquiry {enquiry.enquiry_number}.",
-            "quotation": ServiceQuotationSerializer(quotation, context={'request': request}).data
+            "quotation": ServiceQuotationSerializer(quotation, context={'request': request}).data,
+            "quotation_id": str(quotation.id),
+            "quotation_number": quotation.quotation_number
         }, status=status.HTTP_201_CREATED)
 
 
@@ -1355,7 +1406,13 @@ class ServiceQuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
     def mark_accepted(self, request, pk=None):
         quotation = self.get_object()
         quotation.client_status = 'ACCEPTED'
-        quotation.save(update_fields=['client_status', 'updated_at'])
+        po_number = request.data.get('po_number')
+        if po_number is not None:
+            quotation.po_number = str(po_number).strip()
+        po_date = request.data.get('po_date')
+        if po_date is not None and str(po_date).strip() != '':
+            quotation.po_date = po_date
+        quotation.save(update_fields=['client_status', 'po_number', 'po_date', 'updated_at'])
 
         if quotation.enquiry and quotation.enquiry.status not in ('PO_RECEIVED', 'CLOSED'):
             quotation.enquiry.status = 'PO_RECEIVED'
@@ -1365,6 +1422,62 @@ class ServiceQuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
             "message": f"Quotation {quotation.quotation_number} accepted by client.",
             "quotation": ServiceQuotationSerializer(quotation, context={'request': request}).data
         })
+
+    @action(detail=True, methods=["post"], parser_classes=[MultiPartParser, FormParser], url_path='upload_po')
+    def upload_po(self, request, pk=None):
+        quotation = self.get_object()
+        file_obj = request.FILES.get('po_file') or request.FILES.get('file')
+        if not file_obj:
+            return Response({"error": "No file provided"}, status=status.HTTP_400_BAD_REQUEST)
+        quotation.po_attachment = file_obj
+        quotation.save(update_fields=['po_attachment', 'updated_at'])
+        if hasattr(quotation, 'soa') and quotation.soa and not quotation.soa.po_attachment:
+            quotation.soa.po_attachment = file_obj
+            quotation.soa.save(update_fields=['po_attachment', 'updated_at'])
+        url = request.build_absolute_uri(quotation.po_attachment.url) if quotation.po_attachment else None
+        return Response({
+            "message": "PO attachment uploaded successfully.",
+            "po_attachment_url": url,
+            "po_attachment_name": quotation.po_attachment.name.split('/')[-1] if quotation.po_attachment else None
+        })
+
+    @action(detail=True, methods=["delete"], url_path='po-attachment')
+    def delete_po_attachment(self, request, pk=None):
+        quotation = self.get_object()
+        if quotation.po_attachment:
+            quotation.po_attachment.delete(save=False)
+            quotation.po_attachment = None
+            quotation.save(update_fields=['po_attachment', 'updated_at'])
+        return Response({"message": "PO attachment deleted successfully."})
+
+    @action(detail=True, methods=["post"], parser_classes=[MultiPartParser, FormParser], url_path='upload_file')
+    def upload_file(self, request, pk=None):
+        quotation = self.get_object()
+        if 'file' not in request.FILES:
+            return Response({"error": "No file provided"}, status=status.HTTP_400_BAD_REQUEST)
+        attachment = ServiceQuotationAttachment.objects.create(
+            quotation=quotation,
+            file=request.FILES['file']
+        )
+        serializer = ServiceQuotationAttachmentSerializer(attachment, context={'request': request})
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["get"])
+    def attachments(self, request, pk=None):
+        quotation = self.get_object()
+        serializer = ServiceQuotationAttachmentSerializer(quotation.attachments.all(), many=True, context={'request': request})
+        return Response(serializer.data)
+
+    @action(detail=True, methods=["delete"], url_path="attachments/(?P<attachment_id>[^/.]+)")
+    def delete_attachment(self, request, pk=None, attachment_id=None):
+        quotation = self.get_object()
+        try:
+            attachment = quotation.attachments.get(id=attachment_id)
+            attachment.file.delete(save=False)
+            attachment.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        except ServiceQuotationAttachment.DoesNotExist:
+            return Response({"error": "Attachment not found"}, status=status.HTTP_404_NOT_FOUND)
 
     @action(detail=True, methods=['post'], url_path='generate-soa')
     @transaction.atomic
@@ -1377,10 +1490,24 @@ class ServiceQuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
         if quotation.review_status != 'APPROVED':
             raise ValidationError("Cannot generate Service OA: Quotation is not approved.")
 
+        po_num = request.data.get('po_number')
+        if po_num:
+            quotation.po_number = str(po_num).strip()
+        po_dt = request.data.get('po_date')
+        if po_dt and str(po_dt).strip() != '':
+            quotation.po_date = po_dt
+        quotation.client_status = 'ACCEPTED'
+        quotation.save(update_fields=['po_number', 'po_date', 'client_status', 'updated_at'])
+
         if hasattr(quotation, 'soa') and quotation.soa:
+            soa = quotation.soa
             return Response({
-                "message": f"Service OA {quotation.soa.soa_number} already exists for this quotation.",
-                "soa": ServiceOASerializer(quotation.soa, context={'request': request}).data
+                "id": str(soa.id),
+                "soa_id": str(soa.id),
+                "soa_number": soa.soa_number,
+                "status": soa.status,
+                "message": f"Service OA {soa.soa_number} already exists for this quotation.",
+                "soa": ServiceOASerializer(soa, context={'request': request}).data
             })
 
         customer = quotation.enquiry.customer
@@ -1405,6 +1532,7 @@ class ServiceQuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
             customer=customer,
             po_number=quotation.po_number or request.data.get('po_number', ''),
             po_date=quotation.po_date or request.data.get('po_date', None),
+            po_attachment=quotation.po_attachment if quotation.po_attachment else None,
             billing_snapshot=billing_snap,
             shipping_snapshot=shipping_snap,
             currency=quotation.currency,
@@ -1442,6 +1570,10 @@ class ServiceQuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
             )
 
         return Response({
+            "id": str(soa.id),
+            "soa_id": str(soa.id),
+            "soa_number": soa.soa_number,
+            "status": soa.status,
             "message": f"Generated Service OA {soa.soa_number} from Quotation {quotation.quotation_number}.",
             "soa": ServiceOASerializer(soa, context={'request': request}).data
         }, status=status.HTTP_201_CREATED)

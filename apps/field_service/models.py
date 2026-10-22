@@ -1442,15 +1442,27 @@ class ServiceQuotation(TenantModelMixin):
 
     def recalculate_totals(self):
         """Calculates service_total, spare_total, tax_amount, and grand_total from line items."""
+        if hasattr(self, '_prefetched_objects_cache'):
+            self._prefetched_objects_cache.pop('line_items', None)
+
         s_total = Decimal('0')
         p_total = Decimal('0')
         tax = Decimal('0')
         for item in self.line_items.all():
+            base = Decimal(str(item.quantity or 0)) * Decimal(str(item.unit_price or 0))
+            line_tot = Decimal(str(item.line_total or 0))
+            if line_tot == Decimal('0') and base > Decimal('0'):
+                line_tot = base
+
+            line_tax = Decimal(str(item.tax_amount or 0))
+            if line_tax == Decimal('0') and base > Decimal('0') and item.tax_percent:
+                line_tax = base * (Decimal(str(item.tax_percent)) / Decimal('100'))
+
             if item.line_type == 'SERVICE':
-                s_total += Decimal(str(item.line_total or 0))
+                s_total += line_tot
             else:
-                p_total += Decimal(str(item.line_total or 0))
-            tax += Decimal(str(item.tax_amount or 0))
+                p_total += line_tot
+            tax += line_tax
 
         self.service_total = s_total
         self.spare_total = p_total
@@ -1550,6 +1562,21 @@ class ServiceQuotationLineItem(models.Model):
 
     def __str__(self):
         return f"{self.item_name} ({self.get_line_type_display()}) × {self.quantity}"
+
+
+class ServiceQuotationAttachment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    quotation = models.ForeignKey(
+        ServiceQuotation, on_delete=models.CASCADE, related_name="attachments"
+    )
+    file = models.FileField(upload_to="service_quotation_files/")
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['uploaded_at']
+
+    def __str__(self):
+        return f"{self.quotation.quotation_number} - {self.file.name}"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
