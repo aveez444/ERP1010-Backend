@@ -27,49 +27,78 @@ from apps.logistics.views import build_invoice_context
 
 
 _LOGO_PATH     = Path(__file__).resolve().parent / 'assets' / 'logo.jpeg'
+_STRIP_PATH    = Path(__file__).resolve().parent / 'assets' / 'logostrip.png'
 _TUV_LOGO_PATH = Path(__file__).resolve().parent / 'assets' / 'tuv_logo.png'
 _ISO_LOGO_PATH = Path(__file__).resolve().parent / 'assets' / 'logo_iso.png'
 
 
-def _file_data_uri(file_field) -> str:
-    """Read a FileField/ImageField and return base64 Data URI."""
-    if not file_field:
+def _file_data_uri(file_field_or_path) -> str:
+    """Read an Image or PDF file and return a base64 image Data URI."""
+    if not file_field_or_path:
         return ''
     try:
-        with file_field.open('rb') as fh:
-            encoded = base64.b64encode(fh.read()).decode('ascii')
-        ext = str(file_field.name).split('.')[-1].lower()
-        mime = 'image/png' if ext == 'png' else ('image/jpeg' if ext in ('jpg', 'jpeg') else 'image/png')
-        return f'data:{mime};base64,{encoded}'
+        is_path = isinstance(file_field_or_path, (str, Path))
+        ext = Path(str(file_field_or_path)).suffix.lower().replace('.', '') if is_path else str(file_field_or_path.name).split('.')[-1].lower()
+
+        if ext == 'pdf':
+            import pymupdf
+            if is_path:
+                doc = pymupdf.open(str(file_field_or_path))
+            else:
+                try:
+                    file_field_or_path.seek(0)
+                except Exception:
+                    pass
+                doc = pymupdf.open(stream=file_field_or_path.read(), filetype='pdf')
+            if len(doc) > 0:
+                page = doc[0]
+                pix = page.get_pixmap(dpi=150)
+                png_bytes = pix.tobytes("png")
+                encoded = base64.b64encode(png_bytes).decode('ascii')
+                return f'data:image/png;base64,{encoded}'
+            return ''
+        else:
+            if is_path:
+                p = Path(file_field_or_path)
+                if not p.exists():
+                    return ''
+                with p.open('rb') as fh:
+                    raw_bytes = fh.read()
+            else:
+                try:
+                    file_field_or_path.seek(0)
+                except Exception:
+                    pass
+                with file_field_or_path.open('rb') as fh:
+                    raw_bytes = fh.read()
+            encoded = base64.b64encode(raw_bytes).decode('ascii')
+            mime = 'image/png' if ext == 'png' else ('image/jpeg' if ext in ('jpg', 'jpeg') else 'image/png')
+            return f'data:{mime};base64,{encoded}'
     except Exception:
         return ''
 
 
+def _letterhead_strip_data_uri(tenant=None) -> str | None:
+    if tenant and hasattr(tenant, 'letterhead') and tenant.letterhead and getattr(tenant.letterhead, 'letterhead_pdf', None):
+        uri = _file_data_uri(tenant.letterhead.letterhead_pdf)
+        if uri:
+            return uri
+    return None
+
+
 def _logo_data_uri(tenant=None) -> str:
-    """Read tenant uploaded logo (or bundled default) and return it as a base64 data URI."""
+    """Read tenant uploaded logo and return it as a base64 data URI."""
     if tenant and hasattr(tenant, 'letterhead') and tenant.letterhead and getattr(tenant.letterhead, 'company_logo', None):
         try:
-            with tenant.letterhead.company_logo.open('rb') as fh:
-                encoded = base64.b64encode(fh.read()).decode('ascii')
-            mime = 'image/png' if tenant.letterhead.company_logo.name.endswith('.png') else 'image/jpeg'
-            return f'data:{mime};base64,{encoded}'
+            return _file_data_uri(tenant.letterhead.company_logo)
         except Exception:
             pass
     if tenant and getattr(tenant, 'logo', None):
         try:
-            with tenant.logo.open('rb') as fh:
-                encoded = base64.b64encode(fh.read()).decode('ascii')
-            mime = 'image/png' if tenant.logo.name.endswith('.png') else 'image/jpeg'
-            return f'data:{mime};base64,{encoded}'
+            return _file_data_uri(tenant.logo)
         except Exception:
             pass
-
-    try:
-        with _LOGO_PATH.open('rb') as fh:
-            encoded = base64.b64encode(fh.read()).decode('ascii')
-        return f'data:image/jpeg;base64,{encoded}'
-    except OSError:
-        return ''
+    return ''
 
 
 def _tuv_logo_bytes() -> bytes | None:
@@ -1448,30 +1477,30 @@ def _serialize_quotation_payload(context: dict) -> dict:
             return str(gstin)[2:12]
         return ''
 
-    company_gst = context.get('company_gstin') or ''
+    comp_gst = getattr(lh, 'company_gstin', None) or context.get('company_gstin') or ''
     cust_gst = getattr(c, 'gstin', '') if c else ''
 
     return {
-        'company_name': _sanitize_val(context.get('company_name')),
-        'company_address': _sanitize_val(context.get('company_address')),
-        'company_city': _sanitize_val(context.get('company_city')),
+        'company_name': _sanitize_val(getattr(lh, 'company_name', None) or context.get('company_name')),
+        'company_address': _sanitize_val(getattr(lh, 'company_address', None) or context.get('company_address')),
+        'company_city': _sanitize_val(getattr(lh, 'company_city', None) or context.get('company_city')),
         'company_pincode': _sanitize_val(getattr(lh, 'company_pincode', '') if lh else ''),
-        'company_phone': _sanitize_val(context.get('company_phone')),
-        'company_email': _sanitize_val(context.get('company_email')),
-        'company_gstin': _sanitize_val(company_gst),
-        'company_pan': _sanitize_val(context.get('company_pan') or get_pan(company_gst)),
-        'company_state': _sanitize_val(context.get('company_state')),
-        'company_state_code': get_state_code(company_gst),
-        'bank_name': _sanitize_val(context.get('bank_name')),
-        'bank_account_name': _sanitize_val(context.get('bank_account_name')),
-        'bank_branch': _sanitize_val(context.get('bank_branch')),
-        'bank_account_number': _sanitize_val(context.get('bank_account_number')),
-        'bank_ifsc': _sanitize_val(context.get('bank_ifsc')),
-        'bank_micr': _sanitize_val(context.get('bank_micr')),
-        'accent_color': _sanitize_val(context.get('accent_color')),
+        'company_phone': _sanitize_val(getattr(lh, 'company_phone', None) or context.get('company_phone')),
+        'company_email': _sanitize_val(getattr(lh, 'company_email', None) or context.get('company_email')),
+        'company_gstin': _sanitize_val(comp_gst),
+        'company_pan': _sanitize_val(getattr(lh, 'company_pan', None) or context.get('company_pan') or get_pan(comp_gst)),
+        'company_state': _sanitize_val(getattr(lh, 'company_state', None) or context.get('company_state')),
+        'company_state_code': get_state_code(comp_gst),
+        'bank_name': _sanitize_val(getattr(lh, 'bank_name', None) or context.get('bank_name')),
+        'bank_account_name': _sanitize_val(getattr(lh, 'bank_account_name', None) or context.get('bank_account_name')),
+        'bank_branch': _sanitize_val(getattr(lh, 'bank_branch', None) or context.get('bank_branch')),
+        'bank_account_number': _sanitize_val(getattr(lh, 'bank_account_number', None) or context.get('bank_account_number')),
+        'bank_ifsc': _sanitize_val(getattr(lh, 'bank_ifsc', None) or context.get('bank_ifsc')),
+        'bank_micr': _sanitize_val(getattr(lh, 'bank_micr', None) or context.get('bank_micr')),
+        'accent_color': _sanitize_val(getattr(lh, 'accent_color', None) or context.get('accent_color')),
         'prepared_by': _sanitize_val(context.get('prepared_by')),
         'logo_uri': _logo_data_uri(tenant=q.tenant if (q and hasattr(q, 'tenant')) else None),
-        'letterhead_strip_url': _file_data_uri(lh.letterhead_pdf) if (lh and lh.letterhead_pdf) else None,
+        'letterhead_strip_url': _letterhead_strip_data_uri(q.tenant if (q and hasattr(q, 'tenant')) else None),
         'letterhead_pdf_url': lh.letterhead_pdf.url if (lh and lh.letterhead_pdf) else None,
         'default_company_profile_url': lh.default_company_profile.url if (lh and lh.default_company_profile) else None,
         'default_manufacturing_capability_url': lh.default_manufacturing_capability.url if (lh and lh.default_manufacturing_capability) else None,
@@ -1590,24 +1619,29 @@ def _serialize_proforma_payload(context: dict) -> dict:
     c = context.get('customer')
     b = context.get('billing_address')
 
+    tenant = getattr(p, 'tenant', None) or (getattr(o, 'tenant', None) if o else None)
+    lh = tenant.letterhead if (tenant and hasattr(tenant, 'letterhead')) else None
+
     return {
-        'company_name': _sanitize_val(context.get('company_name')),
-        'company_address': _sanitize_val(context.get('company_address')),
-        'company_city': _sanitize_val(context.get('company_city')),
-        'company_phone': _sanitize_val(context.get('company_phone')),
-        'company_email': _sanitize_val(context.get('company_email')),
-        'company_gstin': _sanitize_val(context.get('company_gstin')),
-        'company_pan': _sanitize_val(context.get('company_pan')),
-        'company_state': _sanitize_val(context.get('company_state')),
-        'bank_name': _sanitize_val(context.get('bank_name')),
-        'bank_account_name': _sanitize_val(context.get('bank_account_name')),
-        'bank_branch': _sanitize_val(context.get('bank_branch')),
-        'bank_account_number': _sanitize_val(context.get('bank_account_number')),
-        'bank_ifsc': _sanitize_val(context.get('bank_ifsc')),
-        'bank_micr': _sanitize_val(context.get('bank_micr')),
-        'accent_color': _sanitize_val(context.get('accent_color')),
+        'company_name': _sanitize_val(getattr(lh, 'company_name', None) or context.get('company_name')),
+        'company_address': _sanitize_val(getattr(lh, 'company_address', None) or context.get('company_address')),
+        'company_city': _sanitize_val(getattr(lh, 'company_city', None) or context.get('company_city')),
+        'company_phone': _sanitize_val(getattr(lh, 'company_phone', None) or context.get('company_phone')),
+        'company_email': _sanitize_val(getattr(lh, 'company_email', None) or context.get('company_email')),
+        'company_gstin': _sanitize_val(getattr(lh, 'company_gstin', None) or context.get('company_gstin')),
+        'company_pan': _sanitize_val(getattr(lh, 'company_pan', None) or context.get('company_pan')),
+        'company_state': _sanitize_val(getattr(lh, 'company_state', None) or context.get('company_state')),
+        'bank_name': _sanitize_val(getattr(lh, 'bank_name', None) or context.get('bank_name')),
+        'bank_account_name': _sanitize_val(getattr(lh, 'bank_account_name', None) or context.get('bank_account_name')),
+        'bank_branch': _sanitize_val(getattr(lh, 'bank_branch', None) or context.get('bank_branch')),
+        'bank_account_number': _sanitize_val(getattr(lh, 'bank_account_number', None) or context.get('bank_account_number')),
+        'bank_ifsc': _sanitize_val(getattr(lh, 'bank_ifsc', None) or context.get('bank_ifsc')),
+        'bank_micr': _sanitize_val(getattr(lh, 'bank_micr', None) or context.get('bank_micr')),
+        'accent_color': _sanitize_val(getattr(lh, 'accent_color', None) or context.get('accent_color')),
         'prepared_by': _sanitize_val(context.get('prepared_by')),
-        'logo_uri': _logo_data_uri(),
+        'logo_uri': _logo_data_uri(tenant=tenant),
+        'letterhead_strip_url': _letterhead_strip_data_uri(tenant=tenant),
+        'letterhead_pdf_url': lh.letterhead_pdf.url if (lh and lh.letterhead_pdf) else None,
 
         'proforma': {
             'id': str(p.id) if p and hasattr(p, 'id') else '',
@@ -1655,24 +1689,29 @@ def _serialize_oa_payload(context: dict) -> dict:
     c = context.get('customer')
     b = context.get('billing_address')
 
+    tenant = getattr(oa, 'tenant', None) or (getattr(q, 'tenant', None) if q else None)
+    lh = tenant.letterhead if (tenant and hasattr(tenant, 'letterhead')) else None
+
     return {
-        'company_name': _sanitize_val(context.get('company_name')),
-        'company_address': _sanitize_val(context.get('company_address')),
-        'company_city': _sanitize_val(context.get('company_city')),
-        'company_phone': _sanitize_val(context.get('company_phone')),
-        'company_email': _sanitize_val(context.get('company_email')),
-        'company_gstin': _sanitize_val(context.get('company_gstin')),
-        'company_pan': _sanitize_val(context.get('company_pan')),
-        'company_state': _sanitize_val(context.get('company_state')),
-        'bank_name': _sanitize_val(context.get('bank_name')),
-        'bank_account_name': _sanitize_val(context.get('bank_account_name')),
-        'bank_branch': _sanitize_val(context.get('bank_branch')),
-        'bank_account_number': _sanitize_val(context.get('bank_account_number')),
-        'bank_ifsc': _sanitize_val(context.get('bank_ifsc')),
-        'bank_micr': _sanitize_val(context.get('bank_micr')),
-        'accent_color': _sanitize_val(context.get('accent_color')),
+        'company_name': _sanitize_val(getattr(lh, 'company_name', None) or context.get('company_name')),
+        'company_address': _sanitize_val(getattr(lh, 'company_address', None) or context.get('company_address')),
+        'company_city': _sanitize_val(getattr(lh, 'company_city', None) or context.get('company_city')),
+        'company_phone': _sanitize_val(getattr(lh, 'company_phone', None) or context.get('company_phone')),
+        'company_email': _sanitize_val(getattr(lh, 'company_email', None) or context.get('company_email')),
+        'company_gstin': _sanitize_val(getattr(lh, 'company_gstin', None) or context.get('company_gstin')),
+        'company_pan': _sanitize_val(getattr(lh, 'company_pan', None) or context.get('company_pan')),
+        'company_state': _sanitize_val(getattr(lh, 'company_state', None) or context.get('company_state')),
+        'bank_name': _sanitize_val(getattr(lh, 'bank_name', None) or context.get('bank_name')),
+        'bank_account_name': _sanitize_val(getattr(lh, 'bank_account_name', None) or context.get('bank_account_name')),
+        'bank_branch': _sanitize_val(getattr(lh, 'bank_branch', None) or context.get('bank_branch')),
+        'bank_account_number': _sanitize_val(getattr(lh, 'bank_account_number', None) or context.get('bank_account_number')),
+        'bank_ifsc': _sanitize_val(getattr(lh, 'bank_ifsc', None) or context.get('bank_ifsc')),
+        'bank_micr': _sanitize_val(getattr(lh, 'bank_micr', None) or context.get('bank_micr')),
+        'accent_color': _sanitize_val(getattr(lh, 'accent_color', None) or context.get('accent_color')),
         'prepared_by': _sanitize_val(context.get('prepared_by')),
-        'logo_uri': _logo_data_uri(),
+        'logo_uri': _logo_data_uri(tenant=tenant),
+        'letterhead_strip_url': _letterhead_strip_data_uri(tenant=tenant),
+        'letterhead_pdf_url': lh.letterhead_pdf.url if (lh and lh.letterhead_pdf) else None,
 
         'oa': {
             'id': str(oa.id) if oa and hasattr(oa, 'id') else '',
@@ -1863,30 +1902,35 @@ def _serialize_invoice_payload(context: dict, lh=None) -> dict:
         'contact_email': s.get('contact_email') or bill_to_data['contact_email'],
     }
 
-    raw_comp_name = str(context.get('company_name') or '').strip()
+    tenant = getattr(inv, 'tenant', None) or (getattr(o, 'tenant', None) if o else None)
+    if not lh and tenant and hasattr(tenant, 'letterhead'):
+        lh = tenant.letterhead
+
+    raw_comp_name = str(getattr(lh, 'company_name', None) or context.get('company_name') or '').strip()
     clean_comp_name = raw_comp_name if raw_comp_name.lower() != 'apocorp' else ''
+    comp_gst = getattr(lh, 'company_gstin', None) or company_gst
 
     return {
         'company_name': _sanitize_val(clean_comp_name),
-        'company_address': _sanitize_val(context.get('company_address')),
-        'company_city': _sanitize_val(context.get('company_city') or 'Pune'),
+        'company_address': _sanitize_val(getattr(lh, 'company_address', None) or context.get('company_address')),
+        'company_city': _sanitize_val(getattr(lh, 'company_city', None) or context.get('company_city') or 'Pune'),
         'company_pincode': _sanitize_val(getattr(lh, 'company_pincode', '') if lh else '411048'),
-        'company_phone': _sanitize_val(context.get('company_phone')),
-        'company_email': _sanitize_val(context.get('company_email')),
-        'company_gstin': _sanitize_val(company_gst),
-        'company_pan': _sanitize_val(context.get('company_pan') or get_pan(company_gst)),
-        'company_state': _sanitize_val(context.get('company_state') or 'Maharashtra'),
-        'company_state_code': get_state_code(company_gst) or '27',
-        'bank_name': _sanitize_val(context.get('bank_name') or 'Bank Of India'),
-        'bank_account_name': _sanitize_val(context.get('bank_account_name') or 'Steam Equipments Limited'),
-        'bank_branch': _sanitize_val(context.get('bank_branch') or 'Wanawadi Branch, Pune - 411048'),
-        'bank_account_number': _sanitize_val(context.get('bank_account_number') or '052030150000017'),
-        'bank_ifsc': _sanitize_val(context.get('bank_ifsc') or 'BKID0000520'),
-        'bank_micr': _sanitize_val(context.get('bank_micr')),
-        'accent_color': _sanitize_val(context.get('accent_color') or '#122C41'),
+        'company_phone': _sanitize_val(getattr(lh, 'company_phone', None) or context.get('company_phone')),
+        'company_email': _sanitize_val(getattr(lh, 'company_email', None) or context.get('company_email')),
+        'company_gstin': _sanitize_val(comp_gst),
+        'company_pan': _sanitize_val(getattr(lh, 'company_pan', None) or context.get('company_pan') or get_pan(comp_gst)),
+        'company_state': _sanitize_val(getattr(lh, 'company_state', None) or context.get('company_state') or 'Maharashtra'),
+        'company_state_code': get_state_code(comp_gst) or '27',
+        'bank_name': _sanitize_val(getattr(lh, 'bank_name', None) or context.get('bank_name') or 'Bank Of India'),
+        'bank_account_name': _sanitize_val(getattr(lh, 'bank_account_name', None) or context.get('bank_account_name') or 'Steam Equipments Limited'),
+        'bank_branch': _sanitize_val(getattr(lh, 'bank_branch', None) or context.get('bank_branch') or 'Wanawadi Branch, Pune - 411048'),
+        'bank_account_number': _sanitize_val(getattr(lh, 'bank_account_number', None) or context.get('bank_account_number') or '052030150000017'),
+        'bank_ifsc': _sanitize_val(getattr(lh, 'bank_ifsc', None) or context.get('bank_ifsc') or 'BKID0000520'),
+        'bank_micr': _sanitize_val(getattr(lh, 'bank_micr', None) or context.get('bank_micr')),
+        'accent_color': _sanitize_val(getattr(lh, 'accent_color', None) or context.get('accent_color') or '#122C41'),
         'prepared_by': _sanitize_val(context.get('prepared_by')),
-        'logo_uri': _logo_data_uri(tenant=inv.tenant if (inv and hasattr(inv, 'tenant')) else None),
-        'letterhead_strip_url': _file_data_uri(lh.letterhead_pdf) if (lh and lh.letterhead_pdf) else None,
+        'logo_uri': _logo_data_uri(tenant=tenant),
+        'letterhead_strip_url': _letterhead_strip_data_uri(tenant=tenant),
         'letterhead_pdf_url': lh.letterhead_pdf.url if (lh and lh.letterhead_pdf) else None,
 
         'invoice': {
