@@ -10,7 +10,7 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from core.mixins import ModelPermissionMixin
 from apps.accounts.models import TenantUser
 from .models import Quotation, QuotationAttachment
-from .serializers import QuotationSerializer, QuotationAttachmentSerializer
+from .serializers import QuotationSerializer, QuotationListSerializer, QuotationAttachmentSerializer
 import os
 from django.core.files.base import ContentFile
 
@@ -26,6 +26,11 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
     permission_classes = [IsAuthenticated]
     pagination_class = None
 
+    def get_serializer_class(self):
+        if self.action == 'list':
+            return QuotationListSerializer
+        return QuotationSerializer
+
     def get_queryset(self):
         queryset = super().get_queryset()
 
@@ -36,13 +41,23 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         # Employees see quotations of enquiries where they are assigned, created_by, sales_rep, regional_manager, or proposal_engineer
         if tenant_user and tenant_user.role == "employee":
-            return queryset.filter(
+            queryset = queryset.filter(
                 Q(enquiry__assigned_to=self.request.user) |
                 Q(enquiry__created_by=self.request.user) |
                 Q(enquiry__sales_rep=self.request.user) |
                 Q(enquiry__regional_manager=self.request.user) |
                 Q(enquiry__proposal_engineer=self.request.user)
             ).distinct()
+
+        if self.action == 'list':
+            queryset = queryset.select_related(
+                'enquiry', 'enquiry__customer', 'enquiry__poc',
+                'enquiry__assigned_to', 'enquiry__created_by',
+                'enquiry__sales_rep', 'enquiry__regional_manager',
+                'enquiry__proposal_engineer'
+            ).prefetch_related(
+                'enquiry__customer__pocs', 'enquiry__customer__addresses'
+            )
 
         return queryset
 
@@ -188,13 +203,38 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
         qs = Quotation.objects.all()
         if hasattr(request, 'tenant') and request.tenant:
             qs = qs.filter(tenant=request.tenant)
+
+        tenant_user = TenantUser.objects.filter(
+            user=self.request.user,
+            tenant=self.request.tenant
+        ).first()
+
+        if tenant_user and tenant_user.role == "employee":
+            qs = qs.filter(
+                Q(enquiry__assigned_to=self.request.user) |
+                Q(enquiry__created_by=self.request.user) |
+                Q(enquiry__sales_rep=self.request.user) |
+                Q(enquiry__regional_manager=self.request.user) |
+                Q(enquiry__proposal_engineer=self.request.user)
+            ).distinct()
+
+        from django.db.models import Case, When, IntegerField, Count
+        agg = qs.aggregate(
+            under_review=Count(Case(When(review_status="UNDER_REVIEW", then=1), output_field=IntegerField())),
+            approved=Count(Case(When(review_status="APPROVED", then=1), output_field=IntegerField())),
+            rejected=Count(Case(When(review_status="REJECTED", then=1), output_field=IntegerField())),
+            quoted=Count(Case(When(client_status="SENT", then=1), output_field=IntegerField())),
+            negotiation=Count(Case(When(client_status="UNDER_NEGOTIATION", then=1), output_field=IntegerField())),
+            accepted=Count(Case(When(client_status="ACCEPTED", then=1), output_field=IntegerField())),
+        )
+
         return Response({
-            "under_review": qs.filter(review_status="UNDER_REVIEW").count(),
-            "approved":     qs.filter(review_status="APPROVED").count(),
-            "rejected":     qs.filter(review_status="REJECTED").count(),
-            "quoted":       qs.filter(client_status="SENT").count(),
-            "negotiation":  qs.filter(client_status="UNDER_NEGOTIATION").count(),
-            "accepted":     qs.filter(client_status="ACCEPTED").count(),
+            "under_review": agg["under_review"] or 0,
+            "approved":     agg["approved"] or 0,
+            "rejected":     agg["rejected"] or 0,
+            "quoted":       agg["quoted"] or 0,
+            "negotiation":  agg["negotiation"] or 0,
+            "accepted":     agg["accepted"] or 0,
         })
 
     @action(detail=True, methods=["post"], parser_classes=[MultiPartParser, FormParser])

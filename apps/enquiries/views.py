@@ -15,7 +15,7 @@ from apps.accounts.models import TenantUser
 
 from .models import Enquiry, EnquiryAttachment, EnquiryDelayReason, EnquiryFollowUp
 from .serializers import (
-    EnquirySerializer, EnquiryAttachmentSerializer, 
+    EnquirySerializer, EnquiryListSerializer, EnquiryAttachmentSerializer, 
     EnquiryDelayReasonSerializer, EnquiryRevisionSerializer,
     EnquiryFollowUpSerializer
 )
@@ -30,6 +30,11 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
     permission_classes = [IsAuthenticated]
     pagination_class = None
 
+    def get_serializer_class(self):
+        if self.action == 'list':
+            return EnquiryListSerializer
+        return EnquirySerializer
+
     def _get_tenant_user(self):
         return TenantUser.objects.filter(
             user=self.request.user,
@@ -43,13 +48,22 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
         
         tenant_user = self._get_tenant_user()
         if tenant_user and tenant_user.role == 'employee':
-            return queryset.filter(
+            queryset = queryset.filter(
                 Q(assigned_to=self.request.user) |
                 Q(created_by=self.request.user) |
                 Q(sales_rep=self.request.user) |
                 Q(regional_manager=self.request.user) |
                 Q(proposal_engineer=self.request.user)
             ).distinct()
+
+        if self.action == 'list':
+            queryset = queryset.select_related(
+                'customer', 'poc', 'assigned_to', 'created_by',
+                'sales_rep', 'regional_manager', 'proposal_engineer'
+            ).prefetch_related(
+                'customer__pocs', 'customer__addresses'
+            )
+
         return queryset
 
     def perform_update(self, serializer):
@@ -348,18 +362,31 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
         """Get enquiry statistics."""
         queryset = self.get_queryset()
         
+        from django.db.models import Case, When, IntegerField
+        today = timezone.now().date()
+        agg = queryset.aggregate(
+            total=Count('id'),
+            pending=Count(Case(When(status='NEW', then=1), output_field=IntegerField())),
+            under_negotiation=Count(Case(When(status='NEGOTIATION', then=1), output_field=IntegerField())),
+            quoted=Count(Case(When(status='PO_RECEIVED', then=1), output_field=IntegerField())),
+            lost=Count(Case(When(status='LOST', then=1), output_field=IntegerField())),
+            regret=Count(Case(When(status='REGRET', then=1), output_field=IntegerField())),
+            total_value=Sum('prospective_value'),
+            overdue=Count(Case(
+                When(due_date__lt=today, status__in=['NEW', 'NEGOTIATION'], then=1),
+                output_field=IntegerField()
+            )),
+        )
+
         stats_data = {
-            "total": queryset.count(),
-            "pending": queryset.filter(status='NEW').count(),
-            "under_negotiation": queryset.filter(status='NEGOTIATION').count(),
-            "quoted": queryset.filter(status='PO_RECEIVED').count(),
-            "lost": queryset.filter(status='LOST').count(),
-            "regret": queryset.filter(status='REGRET').count(),
-            "total_value": queryset.aggregate(total=Sum('prospective_value'))['total'] or 0,
-            "overdue": queryset.filter(
-                due_date__lt=timezone.now().date(),
-                status__in=['NEW', 'NEGOTIATION']
-            ).exclude(due_date__isnull=True).count(),
+            "total": agg['total'] or 0,
+            "pending": agg['pending'] or 0,
+            "under_negotiation": agg['under_negotiation'] or 0,
+            "quoted": agg['quoted'] or 0,
+            "lost": agg['lost'] or 0,
+            "regret": agg['regret'] or 0,
+            "total_value": agg['total_value'] or 0,
+            "overdue": agg['overdue'] or 0,
         }
         
         if stats_data["total"] > 0:
