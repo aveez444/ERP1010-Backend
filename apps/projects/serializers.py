@@ -74,9 +74,7 @@ class ProjectListSerializer(serializers.ModelSerializer):
 class ProjectDetailSerializer(serializers.ModelSerializer):
     customer_name = serializers.CharField(source='customer.company_name', read_only=True)
 
-    # FIXED: Project.bom no longer exists (replaced by active_package long ago).
-    # The old `bom_number = source='bom.bom_number'` line was a live AttributeError
-    # waiting to happen on every GET of a project detail.
+    bom_number = serializers.CharField(source='bom.bom_number', read_only=True, default=None)
     active_package_number = serializers.CharField(source='active_package.package_number', read_only=True)
     active_package_version = serializers.CharField(source='active_package.version', read_only=True)
     active_package_status = serializers.CharField(source='active_package.status', read_only=True)

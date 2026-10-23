@@ -51,13 +51,13 @@ class Project(TenantModelMixin):
     vendor_cost = models.DecimalField(max_digits=15, decimal_places=2, default=0)
     other_cost = models.DecimalField(max_digits=15, decimal_places=2, default=0)
 
-    # # BOM FK — restored. Uses string ref to avoid import-order issues.
-    # bom = models.ForeignKey(
-    #     'engineering.EngineeringBOM',
-    #     on_delete=models.SET_NULL,
-    #     null=True, blank=True,
-    #     related_name='projects',
-    # ) we removed this for using engineering package 
+    bom = models.ForeignKey(
+        'engineering.EngineeringBOM',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='projects',
+        help_text="The BOM assigned to this project"
+    )
 
     active_package = models.ForeignKey(
         'engineering.EngineeringPackage',

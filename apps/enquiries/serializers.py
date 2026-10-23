@@ -88,57 +88,54 @@ class EnquiryRevisionSerializer(serializers.ModelSerializer):
         return None
 
 
-class CustomerListSerializer(serializers.Serializer):
-    """Only the customer columns list screens show (no POCs / addresses → no extra queries)."""
-    id = serializers.UUIDField()
-    customer_code = serializers.CharField()
-    company_name = serializers.CharField()
-    city = serializers.CharField()
-    state = serializers.CharField()
-    country = serializers.CharField()
-    telephone_primary = serializers.CharField()
-    email = serializers.CharField()
-
-
 class EnquiryListSerializer(serializers.ModelSerializer):
     """
-    Read-only, lean serializer for the enquiry list screens.
-    Everything comes from one query (select_related); the detail page still uses EnquirySerializer.
+    Lightweight read serializer for Enquiry listing pages.
+    Omits heavy nested relations (revisions, attachments, delay_reasons, follow_ups)
+    which execute N+1 database queries, providing instant response times.
     """
-    customer_detail = CustomerListSerializer(source='customer', read_only=True)
-    assigned_to_name = serializers.SerializerMethodField()
-    created_by_name = serializers.SerializerMethodField()
-    sales_rep_name = serializers.SerializerMethodField()
-    regional_manager_name = serializers.SerializerMethodField()
-    proposal_engineer_name = serializers.SerializerMethodField()
+    customer_detail = CustomerReadSerializer(source='customer', read_only=True)
+    poc_detail = CustomerPOCSerializer(source='poc', read_only=True)
+
+    regional_manager_name = serializers.SerializerMethodField(read_only=True)
+    sales_rep_name = serializers.SerializerMethodField(read_only=True)
+    proposal_engineer_name = serializers.SerializerMethodField(read_only=True)
+    assigned_to_name = serializers.SerializerMethodField(read_only=True)
+    created_by_name = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = Enquiry
-        fields = [
-            'id', 'enquiry_number', 'revision_number', 'enquiry_date', 'status', 'priority',
-            'enquiry_type', 'source_of_enquiry', 'subject', 'product_name', 'region',
-            'order_type', 'division', 'prospective_value', 'currency',
-            'due_date', 'target_submission_date', 'last_activity_at', 'created_at',
-            'customer', 'customer_detail',
-            'assigned_to', 'created_by', 'sales_rep', 'regional_manager', 'proposal_engineer',
-            'assigned_to_name', 'created_by_name', 'sales_rep_name', 'regional_manager_name',
-            'proposal_engineer_name',
-        ]
-
-    def get_assigned_to_name(self, obj):
-        return display_name(obj.assigned_to)
-
-    def get_created_by_name(self, obj):
-        return display_name(obj.created_by)
-
-    def get_sales_rep_name(self, obj):
-        return display_name(obj.sales_rep)
+        fields = "__all__"
 
     def get_regional_manager_name(self, obj):
-        return display_name(obj.regional_manager)
+        if obj.regional_manager:
+            full = f"{obj.regional_manager.first_name or ''} {obj.regional_manager.last_name or ''}".strip()
+            return full or obj.regional_manager.username
+        return None
+
+    def get_sales_rep_name(self, obj):
+        if obj.sales_rep:
+            full = f"{obj.sales_rep.first_name or ''} {obj.sales_rep.last_name or ''}".strip()
+            return full or obj.sales_rep.username
+        return None
 
     def get_proposal_engineer_name(self, obj):
-        return display_name(obj.proposal_engineer)
+        if obj.proposal_engineer:
+            full = f"{obj.proposal_engineer.first_name or ''} {obj.proposal_engineer.last_name or ''}".strip()
+            return full or obj.proposal_engineer.username
+        return None
+
+    def get_assigned_to_name(self, obj):
+        if obj.assigned_to:
+            full = f"{obj.assigned_to.first_name or ''} {obj.assigned_to.last_name or ''}".strip()
+            return full or obj.assigned_to.username
+        return None
+
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            full = f"{obj.created_by.first_name or ''} {obj.created_by.last_name or ''}".strip()
+            return full or obj.created_by.username
+        return None
 
 
 class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer):

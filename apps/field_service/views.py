@@ -21,7 +21,7 @@ from .models import (
     ServiceVisit, ServiceVisitInstrument, ServiceVisitSpare,
     ServiceDocument, ServiceVisitPhoto, OpenSite,
     ServiceRequirement, ServiceEnquiry,
-    ServiceQuotation, ServiceQuotationLineItem,
+    ServiceQuotation, ServiceQuotationLineItem, ServiceQuotationAttachment,
     ServiceOA, ServiceOALineItem,
 )
 from .serializers import (
@@ -33,6 +33,7 @@ from .serializers import (
     ProfitabilityReportSerializer, OpenSiteSerializer,
     ServiceRequirementSerializer, ServiceEnquirySerializer,
     ServiceQuotationSerializer, ServiceQuotationLineItemSerializer,
+    ServiceQuotationAttachmentSerializer,
     ServiceOASerializer, ServiceOALineItemSerializer,
 )
 
@@ -51,6 +52,54 @@ def _require_manager_role(request, action_description="perform this action"):
     if not tenant_user or tenant_user.role != 'manager':
         raise PermissionDenied(f"Only managers are allowed to {action_description}.")
     return tenant_user
+
+
+def _resolve_engineer_user(eng_id):
+    """
+    Safely resolves an engineer reference to a Django User instance.
+    Accepts:
+      - User integer ID (e.g. 2, '2')
+      - EngineerProfile UUID or UUID string (e.g. '21c6613f-16d8-4d65-8a08-33ade3dc141b')
+      - User instance
+    Prevents django.core.exceptions.ValidationError when filtering UUIDField with integer IDs.
+    """
+    if not eng_id:
+        return None
+    from django.contrib.auth.models import User
+    if isinstance(eng_id, User):
+        return eng_id
+
+    import uuid as uuid_lib
+    from django.core.exceptions import ValidationError as DjangoValidationError
+
+    # 1. Try if it's a valid UUID (meaning it's an EngineerProfile UUID)
+    try:
+        val_uuid = uuid_lib.UUID(str(eng_id).strip())
+        ep = EngineerProfile.objects.filter(id=val_uuid).first()
+        if ep and ep.user:
+            return ep.user
+    except (ValueError, TypeError, AttributeError, DjangoValidationError):
+        pass
+
+    # 2. Try integer or integer string (User PK)
+    try:
+        val_int = int(str(eng_id).strip())
+        u = User.objects.filter(id=val_int).first()
+        if u:
+            return u
+    except (ValueError, TypeError):
+        pass
+
+    # 3. Try EngineerProfile by user_id if needed
+    try:
+        val_int = int(str(eng_id).strip())
+        ep = EngineerProfile.objects.filter(user_id=val_int).first()
+        if ep and ep.user:
+            return ep.user
+    except (ValueError, TypeError, DjangoValidationError):
+        pass
+
+    return None
 
 
 def calculate_profitability_report(tenant, user, query_params):
@@ -102,10 +151,10 @@ def calculate_profitability_report(tenant, user, query_params):
 
     report_items = []
     for contract in contracts:
-        # Sum cost of all APPROVED visits for this contract
-        approved_visits = [v for v in contract.visits.all() if v.status == 'APPROVED']
+        # Sum cost of all active/completed visits for this contract
+        active_visits = [v for v in contract.visits.all() if v.status in ('COMPLETED', 'APPROVED', 'SUBMITTED', 'DRAFT')]
         total_cost = Decimal('0.00')
-        for visit in approved_visits:
+        for visit in active_visits:
             total_cost += Decimal(str(round(visit.visit_cost, 2)))
 
         contract_val = contract.contract_value or Decimal('0.00')
@@ -287,6 +336,14 @@ class ServiceContractViewSet(ModelPermissionMixin, TenantModelViewSet):
         if customer_id:
             queryset = queryset.filter(customer_id=customer_id)
 
+        service_oa = self.request.query_params.get('service_oa')
+        if service_oa:
+            queryset = queryset.filter(service_oa_id=service_oa)
+
+        order_id = self.request.query_params.get('order')
+        if order_id:
+            queryset = queryset.filter(order_id=order_id)
+
         region = self.request.query_params.get('region')
         if region:
             queryset = queryset.filter(region__iexact=region)
@@ -379,9 +436,20 @@ class ServiceTicketViewSet(ModelPermissionMixin, TenantModelViewSet):
         if assigned_engineer_id:
             queryset = queryset.filter(assigned_engineer_id=assigned_engineer_id)
 
+        service_contract_id = self.request.query_params.get('service_contract')
+        if service_contract_id:
+            queryset = queryset.filter(service_contract_id=service_contract_id)
+
         return queryset
 
     def perform_create(self, serializer):
+        service_contract = serializer.validated_data.get('service_contract')
+        if service_contract:
+            existing_ticket = ServiceTicket.objects.filter(service_contract=service_contract).first()
+            if existing_ticket:
+                raise ValidationError({
+                    "service_contract": f"A service ticket ({existing_ticket.ticket_number}) already exists for this contract. Only 1 ticket is allowed per contract."
+                })
         serializer.save(
             tenant=self.request.tenant,
             created_by=self.request.user
@@ -397,25 +465,117 @@ class ServiceTicketViewSet(ModelPermissionMixin, TenantModelViewSet):
             )
             if not is_assigned:
                 raise PermissionDenied("You can only update tickets assigned to you.")
+
+            new_status = serializer.validated_data.get('status')
+            if new_status == 'CLOSED':
+                raise PermissionDenied("Field engineers cannot close tickets directly. Please submit the ticket for manager approval.")
         serializer.save()
+
+    @action(detail=True, methods=['post'], url_path='submit_resolution')
+    def submit_resolution(self, request, pk=None):
+        """
+        Field engineer or manager submits ticket for resolution approval.
+        Ticket transitions: IN_PROGRESS -> RESOLVED.
+        Payload:
+          - resolution_summary: string (optional)
+        """
+        ticket = self.get_object()
+        tenant_user = _get_tenant_user(request)
+        if tenant_user and tenant_user.role == 'employee':
+            is_assigned = (
+                ticket.assigned_engineer == request.user or
+                ticket.secondary_engineers.filter(id=request.user.id).exists()
+            )
+            if not is_assigned:
+                raise PermissionDenied("You can only submit resolution for tickets assigned to you.")
+
+        if ticket.status not in ('IN_PROGRESS', 'RESOLVED'):
+            raise ValidationError(
+                f"Cannot submit resolution for ticket with status '{ticket.status}'. Ticket must be IN_PROGRESS."
+            )
+
+        resolution_summary = request.data.get('resolution_summary', '').strip()
+        if resolution_summary:
+            ticket.resolution_summary = resolution_summary
+
+        ticket.status = 'RESOLVED'
+        ticket.rejection_reason = ''
+        ticket.save(update_fields=['status', 'resolution_summary', 'rejection_reason', 'updated_at'])
+
+        serializer = ServiceTicketSerializer(ticket, context={'request': request})
+        return Response({
+            "message": f"Ticket {ticket.ticket_number} submitted for manager approval.",
+            "ticket": serializer.data
+        })
+
+    @action(detail=True, methods=['post'], url_path='approve_closure')
+    def approve_closure(self, request, pk=None):
+        """
+        Manager only: approves ticket resolution and marks ticket as CLOSED.
+        Ticket transitions: RESOLVED -> CLOSED.
+        """
+        _require_manager_role(request, "approve and close service tickets")
+        ticket = self.get_object()
+
+        if ticket.status != 'RESOLVED':
+            raise ValidationError(
+                f"Cannot approve ticket with status '{ticket.status}'. Ticket must be in RESOLVED status."
+            )
+
+        ticket.status = 'CLOSED'
+        ticket.save(update_fields=['status', 'updated_at'])
+
+        serializer = ServiceTicketSerializer(ticket, context={'request': request})
+        return Response({
+            "message": f"Ticket {ticket.ticket_number} approved and marked CLOSED.",
+            "ticket": serializer.data
+        })
+
+    @action(detail=True, methods=['post'], url_path='reject_resolution')
+    def reject_resolution(self, request, pk=None):
+        """
+        Manager only: rejects resolution and reverts ticket back to IN_PROGRESS.
+        Ticket transitions: RESOLVED -> IN_PROGRESS.
+        Payload:
+          - rejection_reason: string (required)
+        """
+        _require_manager_role(request, "reject ticket resolution")
+        ticket = self.get_object()
+
+        if ticket.status != 'RESOLVED':
+            raise ValidationError(
+                f"Cannot reject ticket with status '{ticket.status}'. Ticket must be in RESOLVED status."
+            )
+
+        rejection_reason = request.data.get('rejection_reason', '').strip()
+        if not rejection_reason:
+            raise ValidationError({"rejection_reason": "Rejection reason is required when rejecting a ticket resolution."})
+
+        ticket.status = 'IN_PROGRESS'
+        ticket.rejection_reason = rejection_reason
+        ticket.save(update_fields=['status', 'rejection_reason', 'updated_at'])
+
+        serializer = ServiceTicketSerializer(ticket, context={'request': request})
+        return Response({
+            "message": f"Ticket {ticket.ticket_number} resolution rejected. Reverted back to IN_PROGRESS.",
+            "ticket": serializer.data
+        })
 
     @action(detail=True, methods=['post'], url_path='assign')
     def assign(self, request, pk=None):
         """
         Assign an engineer to this ticket and update status to ASSIGNED.
         Payload:
-          - assigned_engineer / engineer: User UUID (required)
-          - secondary_engineers: array of User UUIDs (optional)
+          - assigned_engineer / engineer: User ID or EngineerProfile UUID (required)
+          - secondary_engineers: array of User IDs or EngineerProfile UUIDs (optional)
         """
         ticket = self.get_object()
         engineer_id = request.data.get('assigned_engineer') or request.data.get('engineer')
         if not engineer_id:
             raise ValidationError({"assigned_engineer": "Engineer ID is required."})
 
-        from django.contrib.auth.models import User
-        try:
-            engineer = User.objects.get(id=engineer_id)
-        except (User.DoesNotExist, ValueError):
+        engineer = _resolve_engineer_user(engineer_id)
+        if not engineer:
             raise ValidationError({"assigned_engineer": "Engineer user not found."})
 
         # Ensure target engineer belongs to current tenant
@@ -423,11 +583,20 @@ class ServiceTicketViewSet(ModelPermissionMixin, TenantModelViewSet):
             raise ValidationError({"assigned_engineer": "User is not an active member of this organization."})
 
         ticket.assigned_engineer = engineer
-        ticket.status = 'ASSIGNED'
+        if ticket.visits.exists():
+            ticket.status = 'IN_PROGRESS'
+        elif ticket.status in ('UNASSIGNED', ''):
+            ticket.status = 'ASSIGNED'
 
         secondary_ids = request.data.get('secondary_engineers')
         if secondary_ids is not None:
-            ticket.secondary_engineers.set(secondary_ids)
+            resolved_secondary_ids = []
+            for sid in secondary_ids:
+                sec_user = _resolve_engineer_user(sid)
+                if sec_user and sec_user.id != engineer.id and sec_user.id not in resolved_secondary_ids:
+                    if TenantUser.objects.filter(user=sec_user, tenant=request.tenant, is_active=True).exists():
+                        resolved_secondary_ids.append(sec_user.id)
+            ticket.secondary_engineers.set(resolved_secondary_ids)
 
         ticket.save(update_fields=['assigned_engineer', 'status', 'updated_at'])
 
@@ -458,7 +627,7 @@ class ServiceVisitViewSet(ModelPermissionMixin, TenantModelViewSet):
     """
     queryset = ServiceVisit.objects.all().select_related(
         'ticket', 'service_contract', 'engineer', 'approved_by'
-    ).prefetch_related('instruments', 'spares_consumed', 'photos')
+    ).prefetch_related('instruments', 'spares_consumed', 'photos', 'ticket__secondary_engineers')
     serializer_class = ServiceVisitSerializer
     permission_classes = [IsAuthenticated]
 
@@ -471,11 +640,15 @@ class ServiceVisitViewSet(ModelPermissionMixin, TenantModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset().select_related(
             'ticket', 'service_contract', 'engineer', 'approved_by'
-        ).prefetch_related('instruments', 'spares_consumed', 'photos')
+        ).prefetch_related('instruments', 'spares_consumed', 'photos', 'ticket__secondary_engineers')
 
         tenant_user = _get_tenant_user(self.request)
         if tenant_user and tenant_user.role == 'employee':
-            queryset = queryset.filter(engineer=self.request.user)
+            queryset = queryset.filter(
+                Q(engineer=self.request.user) |
+                Q(ticket__assigned_engineer=self.request.user) |
+                Q(ticket__secondary_engineers=self.request.user)
+            ).distinct()
 
         status_param = self.request.query_params.get('status')
         if status_param:
@@ -511,11 +684,8 @@ class ServiceVisitViewSet(ModelPermissionMixin, TenantModelViewSet):
         if tenant_user and tenant_user.role == 'employee':
             if instance.engineer != self.request.user:
                 raise PermissionDenied("You can only update your own visits.")
-
-        if instance.status in ('APPROVED', 'SUBMITTED'):
-            raise PermissionDenied(
-                f"Cannot modify visit with status '{instance.status}'. Only DRAFT or REJECTED visits can be edited."
-            )
+            if instance.ticket and instance.ticket.status == 'CLOSED':
+                raise PermissionDenied("Cannot modify visits for a closed ticket.")
 
         serializer.save()
 
@@ -713,8 +883,9 @@ class OpenSiteViewSet(ModelPermissionMixin, TenantModelViewSet):
             'order',
             'primary_back_order',
             'linked_ticket',
+            'linked_ticket__assigned_engineer',
             'created_by',
-        ).prefetch_related('dispatches')
+        ).prefetch_related('dispatches', 'linked_ticket__secondary_engineers')
 
         status_param = self.request.query_params.get('status')
         if status_param:
@@ -769,11 +940,23 @@ class OpenSiteViewSet(ModelPermissionMixin, TenantModelViewSet):
         ticket_type = request.data.get('ticket_type', 'INSTALLATION')
         priority = request.data.get('priority', 'MEDIUM')
         assigned_engineer_id = request.data.get('assigned_engineer') or request.data.get('assigned_engineer_id')
+
+        if assigned_engineer_id:
+            resolved_lead = _resolve_engineer_user(assigned_engineer_id)
+            assigned_engineer_id = resolved_lead.id if resolved_lead else None
+
+        secondary_ids = request.data.get('secondary_engineers') or []
+        resolved_secondary_ids = []
+        for sid in secondary_ids:
+            sec_user = _resolve_engineer_user(sid)
+            if sec_user and sec_user.id != assigned_engineer_id and sec_user.id not in resolved_secondary_ids:
+                resolved_secondary_ids.append(sec_user.id)
+
         problem_description = request.data.get(
             'problem_description',
             f"On-site installation and commissioning for site {site.site_number} ({site.customer.company_name})."
         )
-        sla_deadline = request.data.get('sla_deadline')
+        sla_deadline = request.data.get('sla_deadline') or None
 
         with transaction.atomic():
             ticket = ServiceTicket.objects.create(
@@ -792,10 +975,14 @@ class OpenSiteViewSet(ModelPermissionMixin, TenantModelViewSet):
                 created_by=request.user
             )
 
+            if resolved_secondary_ids:
+                ticket.secondary_engineers.set(resolved_secondary_ids)
+
             site.linked_ticket = ticket
             site.status = 'TICKET_RAISED'
             site.save(update_fields=['linked_ticket', 'status', 'updated_at'])
 
+        ticket.refresh_from_db()
         ticket_data = ServiceTicketSerializer(ticket, context={'request': request}).data
         site_data = OpenSiteSerializer(site, context={'request': request}).data
 
@@ -811,12 +998,17 @@ class OpenSiteViewSet(ModelPermissionMixin, TenantModelViewSet):
         site = self.get_object()
         site.status = 'CLOSED'
         site.closed_at = timezone.now()
-        notes = request.data.get('notes')
+        notes = request.data.get('closure_remarks') or request.data.get('notes')
         if notes:
             site.notes = f"{site.notes}\n{notes}".strip() if site.notes else notes
         site.save(update_fields=['status', 'closed_at', 'notes', 'updated_at'])
 
         return Response(OpenSiteSerializer(site, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], url_path='close-site')
+    def close_site_alias(self, request, pk=None):
+        """Alias for close endpoint."""
+        return self.close_site(request, pk=pk)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -894,7 +1086,7 @@ class ServiceRequirementViewSet(ModelPermissionMixin, TenantModelViewSet):
         _require_manager_role(request, "review and decide on field service requirements")
         req = self.get_object()
 
-        decision = request.data.get('decision', '').strip().upper()
+        decision = (request.data.get('decision') or request.data.get('action') or '').strip().upper()
         valid_decisions = ('APPROVE_FREE', 'APPROVE_BILLABLE', 'REJECT', 'INFO_REQUESTED')
         if decision not in valid_decisions:
             raise ValidationError({
@@ -910,8 +1102,10 @@ class ServiceRequirementViewSet(ModelPermissionMixin, TenantModelViewSet):
         if decision == 'APPROVE_FREE':
             req.status = 'APPROVED_FREE'
             req.save()
+            msg = f"Requirement {req.requirement_number} approved as free supply under warranty/contract."
             return Response({
-                "message": f"Requirement {req.requirement_number} approved as free supply under warranty/contract.",
+                "message": msg,
+                "detail": msg,
                 "requirement": ServiceRequirementSerializer(req, context={'request': request}).data
             })
 
@@ -958,10 +1152,14 @@ class ServiceRequirementViewSet(ModelPermissionMixin, TenantModelViewSet):
             req.created_service_enquiry = enquiry
             req.save()
 
+            msg = f"Requirement {req.requirement_number} approved as billable. Generated Service Enquiry {enquiry.enquiry_number}."
+            serializer_ctx = {'request': request}
             return Response({
-                "message": f"Requirement {req.requirement_number} approved as billable. Generated Service Enquiry {enquiry.enquiry_number}.",
-                "requirement": ServiceRequirementSerializer(req, context={'request': request}).data,
-                "service_enquiry": ServiceEnquirySerializer(enquiry, context={'request': request}).data
+                "message": msg,
+                "detail": msg,
+                "requirement": ServiceRequirementSerializer(req, context=serializer_ctx).data,
+                "service_enquiry": ServiceEnquirySerializer(enquiry, context=serializer_ctx).data,
+                "enquiry": ServiceEnquirySerializer(enquiry, context=serializer_ctx).data
             })
 
         elif decision == 'REJECT':
@@ -969,16 +1167,20 @@ class ServiceRequirementViewSet(ModelPermissionMixin, TenantModelViewSet):
                 raise ValidationError({'manager_notes': 'Notes/reason required when rejecting a requirement.'})
             req.status = 'REJECTED'
             req.save()
+            msg = f"Requirement {req.requirement_number} rejected."
             return Response({
-                "message": f"Requirement {req.requirement_number} rejected.",
+                "message": msg,
+                "detail": msg,
                 "requirement": ServiceRequirementSerializer(req, context={'request': request}).data
             })
 
         elif decision == 'INFO_REQUESTED':
             req.status = 'INFO_REQUESTED'
             req.save()
+            msg = f"Requirement {req.requirement_number} returned to engineer for clarification."
             return Response({
-                "message": f"Requirement {req.requirement_number} returned to engineer for clarification.",
+                "message": msg,
+                "detail": msg,
                 "requirement": ServiceRequirementSerializer(req, context={'request': request}).data
             })
 
@@ -1035,6 +1237,16 @@ class ServiceEnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
         """
         enquiry = self.get_object()
 
+        # Enforce single quotation per enquiry rule
+        if enquiry.quotations.exists():
+            existing_quotation = enquiry.quotations.first()
+            return Response({
+                "message": f"A service quotation ({existing_quotation.quotation_number}) has already been generated for this enquiry.",
+                "quotation": ServiceQuotationSerializer(existing_quotation, context={'request': request}).data,
+                "quotation_id": str(existing_quotation.id),
+                "quotation_number": existing_quotation.quotation_number
+            }, status=status.HTTP_400_BAD_REQUEST)
+
         quotation = ServiceQuotation.objects.create(
             tenant=enquiry.tenant,
             enquiry=enquiry,
@@ -1086,7 +1298,9 @@ class ServiceEnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         return Response({
             "message": f"Generated draft Service Quotation {quotation.quotation_number} from enquiry {enquiry.enquiry_number}.",
-            "quotation": ServiceQuotationSerializer(quotation, context={'request': request}).data
+            "quotation": ServiceQuotationSerializer(quotation, context={'request': request}).data,
+            "quotation_id": str(quotation.id),
+            "quotation_number": quotation.quotation_number
         }, status=status.HTTP_201_CREATED)
 
 
@@ -1192,7 +1406,13 @@ class ServiceQuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
     def mark_accepted(self, request, pk=None):
         quotation = self.get_object()
         quotation.client_status = 'ACCEPTED'
-        quotation.save(update_fields=['client_status', 'updated_at'])
+        po_number = request.data.get('po_number')
+        if po_number is not None:
+            quotation.po_number = str(po_number).strip()
+        po_date = request.data.get('po_date')
+        if po_date is not None and str(po_date).strip() != '':
+            quotation.po_date = po_date
+        quotation.save(update_fields=['client_status', 'po_number', 'po_date', 'updated_at'])
 
         if quotation.enquiry and quotation.enquiry.status not in ('PO_RECEIVED', 'CLOSED'):
             quotation.enquiry.status = 'PO_RECEIVED'
@@ -1202,6 +1422,62 @@ class ServiceQuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
             "message": f"Quotation {quotation.quotation_number} accepted by client.",
             "quotation": ServiceQuotationSerializer(quotation, context={'request': request}).data
         })
+
+    @action(detail=True, methods=["post"], parser_classes=[MultiPartParser, FormParser], url_path='upload_po')
+    def upload_po(self, request, pk=None):
+        quotation = self.get_object()
+        file_obj = request.FILES.get('po_file') or request.FILES.get('file')
+        if not file_obj:
+            return Response({"error": "No file provided"}, status=status.HTTP_400_BAD_REQUEST)
+        quotation.po_attachment = file_obj
+        quotation.save(update_fields=['po_attachment', 'updated_at'])
+        if hasattr(quotation, 'soa') and quotation.soa and not quotation.soa.po_attachment:
+            quotation.soa.po_attachment = file_obj
+            quotation.soa.save(update_fields=['po_attachment', 'updated_at'])
+        url = request.build_absolute_uri(quotation.po_attachment.url) if quotation.po_attachment else None
+        return Response({
+            "message": "PO attachment uploaded successfully.",
+            "po_attachment_url": url,
+            "po_attachment_name": quotation.po_attachment.name.split('/')[-1] if quotation.po_attachment else None
+        })
+
+    @action(detail=True, methods=["delete"], url_path='po-attachment')
+    def delete_po_attachment(self, request, pk=None):
+        quotation = self.get_object()
+        if quotation.po_attachment:
+            quotation.po_attachment.delete(save=False)
+            quotation.po_attachment = None
+            quotation.save(update_fields=['po_attachment', 'updated_at'])
+        return Response({"message": "PO attachment deleted successfully."})
+
+    @action(detail=True, methods=["post"], parser_classes=[MultiPartParser, FormParser], url_path='upload_file')
+    def upload_file(self, request, pk=None):
+        quotation = self.get_object()
+        if 'file' not in request.FILES:
+            return Response({"error": "No file provided"}, status=status.HTTP_400_BAD_REQUEST)
+        attachment = ServiceQuotationAttachment.objects.create(
+            quotation=quotation,
+            file=request.FILES['file']
+        )
+        serializer = ServiceQuotationAttachmentSerializer(attachment, context={'request': request})
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["get"])
+    def attachments(self, request, pk=None):
+        quotation = self.get_object()
+        serializer = ServiceQuotationAttachmentSerializer(quotation.attachments.all(), many=True, context={'request': request})
+        return Response(serializer.data)
+
+    @action(detail=True, methods=["delete"], url_path="attachments/(?P<attachment_id>[^/.]+)")
+    def delete_attachment(self, request, pk=None, attachment_id=None):
+        quotation = self.get_object()
+        try:
+            attachment = quotation.attachments.get(id=attachment_id)
+            attachment.file.delete(save=False)
+            attachment.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        except ServiceQuotationAttachment.DoesNotExist:
+            return Response({"error": "Attachment not found"}, status=status.HTTP_404_NOT_FOUND)
 
     @action(detail=True, methods=['post'], url_path='generate-soa')
     @transaction.atomic
@@ -1214,10 +1490,24 @@ class ServiceQuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
         if quotation.review_status != 'APPROVED':
             raise ValidationError("Cannot generate Service OA: Quotation is not approved.")
 
+        po_num = request.data.get('po_number')
+        if po_num:
+            quotation.po_number = str(po_num).strip()
+        po_dt = request.data.get('po_date')
+        if po_dt and str(po_dt).strip() != '':
+            quotation.po_date = po_dt
+        quotation.client_status = 'ACCEPTED'
+        quotation.save(update_fields=['po_number', 'po_date', 'client_status', 'updated_at'])
+
         if hasattr(quotation, 'soa') and quotation.soa:
+            soa = quotation.soa
             return Response({
-                "message": f"Service OA {quotation.soa.soa_number} already exists for this quotation.",
-                "soa": ServiceOASerializer(quotation.soa, context={'request': request}).data
+                "id": str(soa.id),
+                "soa_id": str(soa.id),
+                "soa_number": soa.soa_number,
+                "status": soa.status,
+                "message": f"Service OA {soa.soa_number} already exists for this quotation.",
+                "soa": ServiceOASerializer(soa, context={'request': request}).data
             })
 
         customer = quotation.enquiry.customer
@@ -1242,6 +1532,7 @@ class ServiceQuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
             customer=customer,
             po_number=quotation.po_number or request.data.get('po_number', ''),
             po_date=quotation.po_date or request.data.get('po_date', None),
+            po_attachment=quotation.po_attachment if quotation.po_attachment else None,
             billing_snapshot=billing_snap,
             shipping_snapshot=shipping_snap,
             currency=quotation.currency,
@@ -1279,6 +1570,10 @@ class ServiceQuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
             )
 
         return Response({
+            "id": str(soa.id),
+            "soa_id": str(soa.id),
+            "soa_number": soa.soa_number,
+            "status": soa.status,
             "message": f"Generated Service OA {soa.soa_number} from Quotation {quotation.quotation_number}.",
             "soa": ServiceOASerializer(soa, context={'request': request}).data
         }, status=status.HTTP_201_CREATED)

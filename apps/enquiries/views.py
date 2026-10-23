@@ -16,7 +16,7 @@ from apps.accounts.models import TenantUser
 
 from .models import Enquiry, EnquiryAttachment, EnquiryDelayReason, EnquiryFollowUp
 from .serializers import (
-    EnquirySerializer, EnquiryListSerializer, EnquiryAttachmentSerializer,
+    EnquirySerializer, EnquiryListSerializer, EnquiryAttachmentSerializer, 
     EnquiryDelayReasonSerializer, EnquiryRevisionSerializer,
     EnquiryFollowUpSerializer
 )
@@ -29,8 +29,12 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
     )
     serializer_class = EnquirySerializer
     permission_classes = [IsAuthenticated]
-    # Full list unless the screen asks for ?page= / ?page_size= (see core.listing)
-    pagination_class = OptionalPagination
+    pagination_class = None
+
+    def get_serializer_class(self):
+        if self.action == 'list':
+            return EnquiryListSerializer
+        return EnquirySerializer
 
     def _get_tenant_user(self):
         if not hasattr(self, '_tenant_user'):
@@ -59,14 +63,22 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         tenant_user = self._get_tenant_user()
         if tenant_user and tenant_user.role == 'employee':
-            # No .distinct(): these are the enquiry's own columns, so a row can't repeat (DISTINCT made the DB sort whole rows)
-            return queryset.filter(
+            queryset = queryset.filter(
                 Q(assigned_to=self.request.user) |
                 Q(created_by=self.request.user) |
                 Q(sales_rep=self.request.user) |
                 Q(regional_manager=self.request.user) |
                 Q(proposal_engineer=self.request.user)
+            ).distinct()
+
+        if self.action == 'list':
+            queryset = queryset.select_related(
+                'customer', 'poc', 'assigned_to', 'created_by',
+                'sales_rep', 'regional_manager', 'proposal_engineer'
+            ).prefetch_related(
+                'customer__pocs', 'customer__addresses'
             )
+
         return queryset
 
     def filter_queryset(self, queryset):
@@ -421,20 +433,33 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
     def stats(self, request):
         """Get enquiry statistics."""
         queryset = self.get_queryset()
-
-        # One aggregate query instead of eight separate counts
+        
+        from django.db.models import Case, When, IntegerField
         today = timezone.now().date()
-        stats_data = queryset.order_by().aggregate(
+        agg = queryset.aggregate(
             total=Count('id'),
-            pending=Count('id', filter=Q(status='NEW')),
-            under_negotiation=Count('id', filter=Q(status='NEGOTIATION')),
-            quoted=Count('id', filter=Q(status='PO_RECEIVED')),
-            lost=Count('id', filter=Q(status='LOST')),
-            regret=Count('id', filter=Q(status='REGRET')),
+            pending=Count(Case(When(status='NEW', then=1), output_field=IntegerField())),
+            under_negotiation=Count(Case(When(status='NEGOTIATION', then=1), output_field=IntegerField())),
+            quoted=Count(Case(When(status='PO_RECEIVED', then=1), output_field=IntegerField())),
+            lost=Count(Case(When(status='LOST', then=1), output_field=IntegerField())),
+            regret=Count(Case(When(status='REGRET', then=1), output_field=IntegerField())),
             total_value=Sum('prospective_value'),
-            overdue=Count('id', filter=Q(due_date__lt=today, status__in=['NEW', 'NEGOTIATION'])),
+            overdue=Count(Case(
+                When(due_date__lt=today, status__in=['NEW', 'NEGOTIATION'], then=1),
+                output_field=IntegerField()
+            )),
         )
-        stats_data['total_value'] = stats_data['total_value'] or 0
+
+        stats_data = {
+            "total": agg['total'] or 0,
+            "pending": agg['pending'] or 0,
+            "under_negotiation": agg['under_negotiation'] or 0,
+            "quoted": agg['quoted'] or 0,
+            "lost": agg['lost'] or 0,
+            "regret": agg['regret'] or 0,
+            "total_value": agg['total_value'] or 0,
+            "overdue": agg['overdue'] or 0,
+        }
         
         if stats_data["total"] > 0:
             stats_data["pending_percentage"] = round((stats_data["pending"] / stats_data["total"]) * 100, 2)

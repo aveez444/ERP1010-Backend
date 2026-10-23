@@ -27,6 +27,8 @@ def _get_tenant_user(request):
 
 
 def _require_manager(request):
+    if request.user.is_superuser:
+        return
     tu = _get_tenant_user(request)
     if not tu or tu.role != 'manager':
         raise PermissionDenied("Only managers can perform this action.")
@@ -52,7 +54,7 @@ class ProjectViewSet(ModelPermissionMixin, TenantModelViewSet):
 
     def get_queryset(self):
         qs = Project.objects.filter(tenant=self.request.tenant).select_related(
-            'customer', 'project_manager', 'sales_order', 'active_package'
+            'customer', 'project_manager', 'sales_order', 'active_package', 'bom'
         ).prefetch_related('milestones', 'documents')
 
         params = self.request.query_params
@@ -71,6 +73,34 @@ class ProjectViewSet(ModelPermissionMixin, TenantModelViewSet):
             qs = qs.filter(name__icontains=params['search'])
 
         return qs.order_by('-created_at')
+
+    @action(detail=True, methods=['post'], url_path='assign-bom')
+    def assign_bom(self, request, pk=None):
+        """
+        POST /projects/{id}/assign-bom/
+        Body: { "bom_id": "<uuid>" }
+        Assigns an approved Engineering BOM to this project.
+        """
+        _require_manager(request)
+        project = self.get_object()
+        bom_id = request.data.get('bom_id')
+        if not bom_id:
+            raise ValidationError({"bom_id": "Required."})
+
+        from apps.engineering.models import EngineeringBOM
+        try:
+            bom = EngineeringBOM.objects.get(id=bom_id, tenant=request.tenant)
+        except EngineeringBOM.DoesNotExist:
+            raise ValidationError({"bom_id": "BOM not found in this tenant."})
+
+        if bom.status != 'APPROVED':
+            raise ValidationError({
+                "bom_id": f"Only APPROVED BOMs can be assigned to a project (status: {bom.status})."
+            })
+
+        project.bom = bom
+        project.save(update_fields=['bom'])
+        return Response(ProjectDetailSerializer(project, context={'request': request}).data)
 
     @action(detail=True, methods=['post'], url_path='assign-package')
     def assign_package(self, request, pk=None):
@@ -93,7 +123,11 @@ class ProjectViewSet(ModelPermissionMixin, TenantModelViewSet):
             })
 
         project.active_package = package
-        project.save(update_fields=['active_package'])
+        if package.source_bom:
+            project.bom = package.source_bom
+            project.save(update_fields=['active_package', 'bom'])
+        else:
+            project.save(update_fields=['active_package'])
         return Response(ProjectDetailSerializer(project, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])

@@ -454,15 +454,22 @@ class EngineeringBOMViewSet(ModelPermissionMixin, TenantModelViewSet):
     def create(self, request, *args, **kwargs):
         """Create a new BOM with its top-level lines"""
         _require_engineering(request)
-        
-        lines_data = request.data.pop('lines', [])
-        
+
+        # ✅ FIX: Don't mutate request.data — copy it first.
+        #    request.data is immutable (QueryDict / dict-like).
+        data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+        lines_data = data.pop('lines', [])
+
         # Create BOM header
-        serializer = self.get_serializer(data=request.data)
+        serializer = self.get_serializer(data=data)
         serializer.is_valid(raise_exception=True)
-        
-        bom = serializer.save(created_by=request.user)
-        
+
+        # ✅ FIX: pass tenant explicitly (TenantModelMixin requires it)
+        bom = serializer.save(
+            created_by=request.user,
+            tenant=request.tenant,
+        )
+
         # Create top-level lines
         for line_data in lines_data:
             BOMLine.objects.create(
@@ -470,7 +477,7 @@ class EngineeringBOMViewSet(ModelPermissionMixin, TenantModelViewSet):
                 parent_line=None,  # Top-level
                 **line_data
             )
-        
+
         # Return the full BOM with lines
         return Response(
             EngineeringBOMDetailSerializer(bom, context={'request': request}).data,

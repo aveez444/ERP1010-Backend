@@ -1450,8 +1450,8 @@
         <th style="width: 15%;">Part No</th>
         <th>Description</th>
         <th style="width: 65px;" class="c">Qty/Unit</th>
-        <th style="width: 14%;" class="r">Unit Price</th>
-        <th style="width: 16%;" class="r">Total</th>
+        <th style="width: 14%;" class="r">Unit Price ({{ quotation.currency }})</th>
+        <th style="width: 16%;" class="r">Total ({{ quotation.currency }})</th>
       </tr>
     </thead>
     <tbody>
@@ -1513,6 +1513,12 @@
         <span class="label">GRAND TOTAL</span>
         <span class="value">{{ quotation.currency }} {{ quotation.grand_total|floatformat:2 }}</span>
       </div>
+      {% if quotation.currency != 'INR' and quotation.exchange_rate and quotation.exchange_rate != 1 %}
+      <div class="total-line" style="background:#f8fafc; font-size: 10px; color: #475569; padding: 4px 10px;">
+        <span class="label">Exchange Rate</span>
+        <span class="value">1 {{ quotation.currency }} = ₹{{ quotation.exchange_rate|floatformat:2 }}</span>
+      </div>
+      {% endif %}
     </div>
   </div>
 

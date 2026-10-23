@@ -25,6 +25,7 @@ from .models import (
     FATDetails,
     FATPunchListItem,
     OperationStatus,
+    ProductionOrderStatus,
 )
 from .serializers import (
     WorkCenterSerializer,
@@ -232,6 +233,75 @@ class ProductionOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
                 operation__production_order=order, resolved_at__isnull=True
             ).count(),
         })
+
+    @action(detail=True, methods=['post'], url_path='release')
+    def release_order(self, request, pk=None):
+        """POST /api/production/orders/{id}/release/ — release order to the shop floor."""
+        _require_production_role(request)
+        order = self.get_object()
+        if order.status not in (ProductionOrderStatus.PLANNING,):
+            return Response({"detail": f"Order cannot be released from status {order.status}."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # If order has no operations, attempt to populate from routing template
+        if order.operations.count() == 0:
+            tpl = services.resolve_routing_template(order.item, getattr(order.item, 'category', None))
+            if tpl and tpl.steps.exists():
+                step_map = {}
+                for s in tpl.steps.order_by('sequence'):
+                    op = ProductionOperation.objects.create(
+                        production_order=order,
+                        routing_step=s,
+                        sequence=s.sequence,
+                        name=s.name,
+                        work_center=s.work_center,
+                        planned_hours=s.standard_hours,
+                        planned_qty=order.quantity,
+                    )
+                    step_map[s.id] = op
+                for s in tpl.steps.all():
+                    if s.depends_on_step_id:
+                        op = step_map[s.id]
+                        op.depends_on = step_map.get(s.depends_on_step_id)
+                        op.save(update_fields=['depends_on'])
+
+        order.status = ProductionOrderStatus.RELEASED
+        order.save(update_fields=['status', 'updated_at'])
+        return Response(ProductionOrderDetailSerializer(order).data)
+
+    @action(detail=True, methods=['post'], url_path='populate-routing')
+    def populate_routing(self, request, pk=None):
+        """POST /api/production/orders/{id}/populate-routing/ — populate operations from template."""
+        _require_production_role(request)
+        order = self.get_object()
+        tpl_id = request.data.get('routing_template_id')
+        if tpl_id:
+            tpl = get_object_or_404(RoutingTemplate, id=tpl_id, tenant=request.tenant)
+        else:
+            tpl = services.resolve_routing_template(order.item, getattr(order.item, 'category', None))
+
+        if not tpl or not tpl.steps.exists():
+            return Response({"detail": "No steps found on the routing template."}, status=status.HTTP_400_BAD_REQUEST)
+
+        step_map = {}
+        for s in tpl.steps.order_by('sequence'):
+            op = ProductionOperation.objects.create(
+                production_order=order,
+                routing_step=s,
+                sequence=s.sequence,
+                name=s.name,
+                work_center=s.work_center,
+                planned_hours=s.standard_hours,
+                planned_qty=order.quantity,
+            )
+            step_map[s.id] = op
+        for s in tpl.steps.all():
+            if s.depends_on_step_id:
+                op = step_map[s.id]
+                op.depends_on = step_map.get(s.depends_on_step_id)
+                op.save(update_fields=['depends_on'])
+
+        order.refresh_from_db()
+        return Response(ProductionOrderDetailSerializer(order).data)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
