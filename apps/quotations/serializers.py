@@ -3,8 +3,9 @@
 from rest_framework import serializers
 from django.db import transaction
 from django.utils import timezone
-from apps.customers.serializers import CustomerReadSerializer
-from apps.enquiries.serializers import EnquirySerializer
+from apps.customers.serializers import CustomerReadSerializer, CustomerPOCSerializer
+from apps.enquiries.serializers import EnquirySerializer, CustomerListSerializer
+from core.listing import display_name
 from apps.products.models import Product
 from .models import (
     Quotation, QuotationLineItem,
@@ -107,6 +108,42 @@ class QuotationAttachmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = QuotationAttachment
         fields = "__all__"
+
+
+class QuotationCustomerListSerializer(CustomerListSerializer):
+    # list screens show the primary contact's phone / email
+    pocs = CustomerPOCSerializer(many=True, read_only=True)
+
+
+class QuotationListSerializer(serializers.ModelSerializer):
+    """
+    Read-only, lean serializer for the quotation list screens: no line items, terms, proposal JSON or
+    attachments. Two queries in total (rows + customer contacts); detail pages still use QuotationSerializer.
+    """
+    enquiry_number = serializers.CharField(source='enquiry.enquiry_number', read_only=True)
+    enquiry_priority = serializers.CharField(source='enquiry.priority', read_only=True)
+    enquiry_status = serializers.CharField(source='enquiry.status', read_only=True)
+    enquiry_target_date = serializers.DateField(source='enquiry.target_submission_date', read_only=True)
+    assigned_to_id = serializers.IntegerField(source='enquiry.assigned_to_id', read_only=True)
+    assigned_to_name = serializers.SerializerMethodField()
+    sales_rep_name = serializers.SerializerMethodField()
+    customer_detail = QuotationCustomerListSerializer(source='enquiry.customer', read_only=True)
+
+    class Meta:
+        model = Quotation
+        fields = [
+            'id', 'quotation_number', 'quotation_type', 'created_at', 'review_status', 'visibility',
+            'client_status', 'manager_remark', 'currency', 'total_amount', 'tax_amount', 'grand_total',
+            'po_number', 'po_date', 'valid_till_date', 'enquiry', 'enquiry_number', 'enquiry_priority',
+            'enquiry_status', 'enquiry_target_date', 'assigned_to_id', 'assigned_to_name', 'sales_rep_name',
+            'customer_detail',
+        ]
+
+    def get_assigned_to_name(self, obj):
+        return display_name(obj.enquiry.assigned_to) if obj.enquiry else None
+
+    def get_sales_rep_name(self, obj):
+        return display_name(obj.enquiry.sales_rep) if obj.enquiry else None
 
 
 class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializer):

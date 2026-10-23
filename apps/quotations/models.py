@@ -130,13 +130,15 @@ class Quotation(TenantModelMixin):
 
         if not self.quotation_number:
             with transaction.atomic():
+                # Only numbers in our own QT0001IND format count — imported or demo numbers (e.g. "QT-DD-0100") are skipped
                 last = (
                     Quotation.objects
                     .select_for_update()
+                    .filter(quotation_number__regex=r'^QT[0-9]+IND$')
                     .order_by('-created_at')
                     .first()
                 )
-                number = 1 if not last else int(last.quotation_number[2:6]) + 1
+                number = 1 if not last else int(last.quotation_number[2:-3]) + 1
                 self.quotation_number = f"QT{number:04d}IND"
         super().save(*args, **kwargs)
 

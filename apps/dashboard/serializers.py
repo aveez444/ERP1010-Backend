@@ -460,6 +460,11 @@ class FunnelSerializer(serializers.Serializer):
 
     orders = FunnelStageSerializer()
 
+    # Logistics stages: distinct orders of the period dispatched / invoiced
+    dispatched = FunnelStageSerializer(required=False)
+
+    invoiced = FunnelStageSerializer(required=False)
+
     conversion = FunnelConversionSerializer()
 
 
@@ -558,6 +563,13 @@ class BottleneckSerializer(serializers.Serializer):
 
 class ManagerDashboardSerializer(serializers.Serializer):
     dashboard = serializers.CharField()
+
+    # Month-on-month confirmed sales per rep (last 12 months):
+    # {months: ["2025-11", …], labels: ["Nov", …], reps: [{id, name, values, total, average}]}
+    rep_trend = serializers.DictField(required=False)
+
+    # Whole-company confirmed sales, month on month, with the same months last year
+    company_trend = serializers.DictField(required=False)
 
     period = serializers.DictField()
 

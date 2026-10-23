@@ -4,13 +4,14 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 from django.utils import timezone
-from django.db.models import Q
+from django.db.models import Q, Count
 from core.viewsets import TenantModelViewSet
 from rest_framework.parsers import MultiPartParser, FormParser
 from core.mixins import ModelPermissionMixin
+from core.listing import OptionalPagination
 from apps.accounts.models import TenantUser
 from .models import Quotation, QuotationAttachment
-from .serializers import QuotationSerializer, QuotationAttachmentSerializer
+from .serializers import QuotationSerializer, QuotationListSerializer, QuotationAttachmentSerializer
 import os
 from django.core.files.base import ContentFile
 
@@ -18,16 +19,30 @@ from django.core.files.base import ContentFile
 class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
 
     queryset = Quotation.objects.select_related(
-        'enquiry', 'enquiry__customer', 'enquiry__assigned_to', 
+        'enquiry', 'enquiry__customer', 'enquiry__poc', 'enquiry__assigned_to',
         'enquiry__created_by', 'enquiry__sales_rep', 'enquiry__regional_manager',
         'enquiry__proposal_engineer'
     ).all()
     serializer_class = QuotationSerializer
     permission_classes = [IsAuthenticated]
-    pagination_class = None
+    # Full list unless the screen asks for ?page= / ?page_size= (see core.listing)
+    pagination_class = OptionalPagination
+
+    def get_serializer_class(self):
+        if self.action == 'list':
+            return QuotationListSerializer
+        return QuotationSerializer
 
     def get_queryset(self):
         queryset = super().get_queryset()
+
+        if self.action == 'list':
+            queryset = queryset.prefetch_related('enquiry__customer__pocs')
+        elif self.action == 'retrieve':
+            queryset = queryset.prefetch_related(
+                'line_items', 'follow_ups', 'attachments',
+                'enquiry__customer__pocs', 'enquiry__customer__addresses',
+            )
 
         tenant_user = TenantUser.objects.filter(
             user=self.request.user,
@@ -36,15 +51,71 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         # Employees see quotations of enquiries where they are assigned, created_by, sales_rep, regional_manager, or proposal_engineer
         if tenant_user and tenant_user.role == "employee":
+            # No .distinct(): forward one-to-one/FK joins can't repeat a row (DISTINCT made the DB sort whole rows)
             return queryset.filter(
                 Q(enquiry__assigned_to=self.request.user) |
                 Q(enquiry__created_by=self.request.user) |
                 Q(enquiry__sales_rep=self.request.user) |
                 Q(enquiry__regional_manager=self.request.user) |
                 Q(enquiry__proposal_engineer=self.request.user)
-            ).distinct()
+            )
 
         return queryset
+
+    def filter_queryset(self, queryset):
+        """
+        Server-side filters for the list screens (all optional):
+          ?visibility=INTERNAL|EXTERNAL   ?search= quotation no. / company   ?location= city, state, country
+          ?contact= phone or email   ?created_date=YYYY-MM-DD   ?review_status=   ?client_status=
+        """
+        queryset = super().filter_queryset(queryset)
+        if self.action != 'list':
+            return queryset
+        p = self.request.query_params
+
+        if p.get('visibility'):
+            queryset = queryset.filter(visibility=p['visibility'])
+        if p.get('search', '').strip():
+            s = p['search'].strip()
+            queryset = queryset.filter(Q(quotation_number__icontains=s) | Q(enquiry__customer__company_name__icontains=s))
+        if p.get('location', '').strip():
+            loc = p['location'].strip()
+            queryset = queryset.filter(
+                Q(enquiry__customer__city__icontains=loc) | Q(enquiry__customer__state__icontains=loc) |
+                Q(enquiry__customer__country__icontains=loc)
+            )
+        if p.get('contact', '').strip():
+            c = p['contact'].strip()
+            from apps.customers.models import CustomerPOC
+            poc_customers = CustomerPOC.objects.filter(Q(phone__icontains=c) | Q(email__icontains=c)).values('customer_id')
+            queryset = queryset.filter(
+                Q(enquiry__customer__telephone_primary__icontains=c) | Q(enquiry__customer__email__icontains=c) |
+                Q(enquiry__customer_id__in=poc_customers)
+            )
+        if p.get('created_date'):
+            queryset = queryset.filter(created_at__date=p['created_date'])
+        if p.get('review_status'):
+            queryset = queryset.filter(review_status=p['review_status'])
+        if p.get('client_status'):
+            queryset = queryset.filter(client_status=p['client_status'])
+        return queryset.order_by('-created_at', '-id')
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        if page is None:
+            return Response(self.get_serializer(queryset, many=True).data)
+        response = self.get_paginated_response(self.get_serializer(page, many=True).data)
+        # Status counts for the filtered set, so screens can show totals without loading every row
+        counts = queryset.order_by().aggregate(
+            under_review=Count('id', filter=Q(review_status='UNDER_REVIEW')),
+            approved=Count('id', filter=Q(review_status='APPROVED')),
+            rejected=Count('id', filter=Q(review_status='REJECTED')),
+            accepted=Count('id', filter=Q(client_status='ACCEPTED')),
+            negotiation=Count('id', filter=Q(client_status='UNDER_NEGOTIATION')),
+        )
+        response.data['status_counts'] = counts
+        return response
 
     def perform_create(self, serializer):
         # Save the quotation

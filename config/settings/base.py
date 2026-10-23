@@ -68,12 +68,14 @@ INSTALLED_APPS = [
     'apps.production',
     'apps.finance',
     'apps.field_service',
+    'apps.crm_link',
 
     'storages',
 ]
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
+    'core.compression.ApiGZipMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',

@@ -19,6 +19,7 @@ class TenantMiddleware:
             '/api/accounts/forgot-password/',
             '/api/accounts/validate-reset-token/',
             '/api/accounts/reset-password/',
+            '/api/crm-link/webhook/',          # the CRM's messages: the address names the company, the signature proves it
         ]
         
         # Check if current path is public

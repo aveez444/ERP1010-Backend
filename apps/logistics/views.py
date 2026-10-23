@@ -9,7 +9,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError, PermissionDenied
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Q, Sum, Prefetch
 from django.utils import timezone
 from decimal import Decimal
 
@@ -35,6 +35,7 @@ from .serializers import (
     BackOrderSerializer,
     DispatchSummarySerializer,
     ShortSupplyItemSerializer,
+    dispatched_elsewhere_subquery,
 )
 
 
@@ -90,6 +91,11 @@ class SalesInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
             'order__oa__quotation__enquiry__customer',
             'back_order'
         )
+        if self.action in ('list', 'retrieve'):
+            # Everything SalesInvoiceSerializer nests, in a fixed number of queries (was 4 per invoice)
+            queryset = queryset.select_related('einvoice', 'packaging_slip', 'delivery_challan').prefetch_related(
+                'line_items__oa_line_item', 'packaging_slip__items',
+            )
 
         tenant_user = _get_tenant_user(self.request)
         if tenant_user and tenant_user.role == 'employee':
@@ -445,11 +451,28 @@ class BackOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
             'order__oa__quotation__enquiry__customer',
             'invoice__delivery_challan',
             'created_by',
-        ).prefetch_related(
-            'line_items__oa_line_item',
-            'short_supplies',
-            'linked_open_sites',
         )
+
+        if self.action in ('list', 'retrieve', 'tracking_list'):
+            # Read screens: load everything BackOrderSerializer touches in a fixed number of queries
+            # (was ~10 queries per back order). Writes keep the light queryset so responses are never stale.
+            queryset = queryset.select_related(
+                'invoice__einvoice', 'invoice__packaging_slip',
+                'invoice__order__oa__quotation__enquiry__customer',
+            ).prefetch_related(
+                Prefetch('line_items', queryset=BackOrderLineItem.objects.select_related('oa_line_item')
+                         .annotate(dispatched_elsewhere=dispatched_elsewhere_subquery())),
+                'short_supplies__fulfilled_by_backorder', 'short_supplies__resolved_by',
+                'linked_open_sites__linked_ticket',
+                'invoice__line_items__oa_line_item', 'invoice__packaging_slip__items',
+                'order__oa__line_items', 'order__back_orders__line_items',
+            )
+        else:
+            queryset = queryset.prefetch_related(
+                'line_items__oa_line_item',
+                'short_supplies',
+                'linked_open_sites',
+            )
 
         tenant_user = _get_tenant_user(self.request)
         if tenant_user and tenant_user.role == 'employee':

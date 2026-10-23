@@ -78,12 +78,17 @@ class VendorListSerializer(serializers.ModelSerializer):
         read_only_fields = ('vendor_code', 'tenant', 'approved_by', 'approved_at',
                             'created_by', 'created_at', 'updated_at')
 
+    @staticmethod
+    def _primary_contact(obj):
+        # Read from the prefetched contacts (ordered -is_primary, name) instead of a query per vendor
+        return next((c for c in obj.contacts.all() if c.is_primary), None)
+
     def get_primary_contact_name(self, obj):
-        c = obj.contacts.filter(is_primary=True).first()
+        c = self._primary_contact(obj)
         return c.name if c else None
 
     def get_primary_contact_email(self, obj):
-        c = obj.contacts.filter(is_primary=True).first()
+        c = self._primary_contact(obj)
         return c.email if c else None
 
     def get_approved_by_name(self, obj):

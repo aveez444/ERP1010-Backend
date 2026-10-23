@@ -36,6 +36,25 @@ class SalesInvoiceLineItemSerializer(serializers.ModelSerializer):
 # BackOrderLineItem Serializer
 # ─────────────────────────────────────────────────────────────────────────────
 
+CONFIRMED_DISPATCH_STATUSES = ['INVOICED', 'IN_TRANSIT', 'DELIVERED', 'COMPLETED']
+
+
+def dispatched_elsewhere_subquery():
+    """
+    Per BackOrderLineItem: quantity of the same OA line already dispatched by OTHER confirmed back orders.
+    Used as an annotation on prefetched line items so available_quantity needs no query per row.
+    """
+    from django.db.models import OuterRef, Subquery, Sum
+    return Subquery(
+        BackOrderLineItem.objects.filter(
+            oa_line_item=OuterRef('oa_line_item'),
+            back_order__status__in=CONFIRMED_DISPATCH_STATUSES,
+            back_order__isnull=False,
+        ).exclude(back_order=OuterRef('back_order'))
+        .order_by().values('oa_line_item').annotate(total=Sum('quantity_dispatching')).values('total')
+    )
+
+
 class BackOrderLineItemSerializer(serializers.ModelSerializer):
     """Serializer for items in a dispatch request"""
     
@@ -65,7 +84,13 @@ class BackOrderLineItemSerializer(serializers.ModelSerializer):
         # Sum already dispatched from confirmed backorders (EXCLUDING current)
         from django.db import models
         from decimal import Decimal
-        
+
+        if hasattr(obj, 'dispatched_elsewhere'):
+            # Pre-computed by the list query (see dispatched_elsewhere_subquery)
+            dispatched = obj.dispatched_elsewhere or Decimal('0')
+            remaining = total_qty - dispatched
+            return float(remaining) if remaining else 0
+
         dispatched_result = BackOrderLineItem.objects.filter(
             oa_line_item=oa_line,
             back_order__status__in=['INVOICED', 'IN_TRANSIT', 'DELIVERED', 'COMPLETED'],
@@ -310,9 +335,10 @@ class BackOrderSerializer(serializers.ModelSerializer):
             order = obj.order
             total_shipped = 0
             # Sum from all backorders except current one
-            for bo in order.back_orders.filter(
-                status__in=['INVOICED', 'IN_TRANSIT', 'DELIVERED', 'COMPLETED']
-            ).exclude(id=obj.id):
+            # (filtered in Python so a prefetched order.back_orders needs no extra query)
+            for bo in order.back_orders.all():
+                if bo.status not in CONFIRMED_DISPATCH_STATUSES or bo.id == obj.id:
+                    continue
                 for item in bo.line_items.all():
                     total_shipped += float(item.quantity_dispatching)
             return total_shipped

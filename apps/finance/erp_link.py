@@ -32,6 +32,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from . import services
+from .reqcache import memo
 from .gst import state_code
 from .models import (
     AccountGroup, BillType, FinanceSettings, Ledger, LedgerKind, PaymentMode, Side, Voucher, VoucherLine,
@@ -86,11 +87,13 @@ def _err(exc):
 # Settings
 # ─────────────────────────────────────────────────────────────────────────────
 
+@memo
 def link_settings(tenant):
     s, _ = ErpLinkSettings.objects.get_or_create(tenant=tenant)
     return s
 
 
+@memo
 def finance_ready(tenant):
     return FinanceSettings.objects.filter(tenant=tenant, is_initialized=True).exists()
 
@@ -111,6 +114,7 @@ def purchase_ledger(tenant):
     return s.purchase_ledger if s.purchase_ledger_id and s.purchase_ledger.is_active else _system_ledger(tenant, 'Purchase Account', 'PURCHASE_ACCOUNTS')
 
 
+@memo
 def company_state(tenant, prefer_letterhead=False):
     """
     The state our GST registration is in: Finance settings, then the ERP letterhead.
@@ -837,6 +841,7 @@ def _refresh_vendor_bill(doc):
 # Stock value from the ERP Inventory module
 # ─────────────────────────────────────────────────────────────────────────────
 
+@memo
 def uses_erp_stock(tenant):
     s = ErpLinkSettings.objects.filter(tenant=tenant).first()
     source = s.stock_source if s else 'AUTO'

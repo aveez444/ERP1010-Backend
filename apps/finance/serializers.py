@@ -69,7 +69,8 @@ class AccountGroupSerializer(serializers.ModelSerializer):
         read_only_fields = ('system_code', 'is_reserved', 'ledger_count')
 
     def get_ledger_count(self, obj):
-        return obj.ledgers.count()
+        n = getattr(obj, 'ledger_n', None)   # annotated by the list query
+        return n if n is not None else obj.ledgers.count()
 
     def validate(self, attrs):
         instance = self.instance

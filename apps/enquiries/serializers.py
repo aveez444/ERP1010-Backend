@@ -5,6 +5,7 @@ from django.utils import timezone
 from apps.customers.serializers import CustomerReadSerializer, CustomerPOCSerializer
 from .models import Enquiry, EnquiryAttachment, EnquiryDelayReason, EnquiryFollowUp
 from core.mixins import CustomerLockValidationMixin
+from core.listing import display_name
 
 
 class EnquiryFollowUpSerializer(serializers.ModelSerializer):
@@ -85,6 +86,59 @@ class EnquiryRevisionSerializer(serializers.ModelSerializer):
         if obj.assigned_to:
             return obj.assigned_to.get_full_name() or obj.assigned_to.username
         return None
+
+
+class CustomerListSerializer(serializers.Serializer):
+    """Only the customer columns list screens show (no POCs / addresses → no extra queries)."""
+    id = serializers.UUIDField()
+    customer_code = serializers.CharField()
+    company_name = serializers.CharField()
+    city = serializers.CharField()
+    state = serializers.CharField()
+    country = serializers.CharField()
+    telephone_primary = serializers.CharField()
+    email = serializers.CharField()
+
+
+class EnquiryListSerializer(serializers.ModelSerializer):
+    """
+    Read-only, lean serializer for the enquiry list screens.
+    Everything comes from one query (select_related); the detail page still uses EnquirySerializer.
+    """
+    customer_detail = CustomerListSerializer(source='customer', read_only=True)
+    assigned_to_name = serializers.SerializerMethodField()
+    created_by_name = serializers.SerializerMethodField()
+    sales_rep_name = serializers.SerializerMethodField()
+    regional_manager_name = serializers.SerializerMethodField()
+    proposal_engineer_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Enquiry
+        fields = [
+            'id', 'enquiry_number', 'revision_number', 'enquiry_date', 'status', 'priority',
+            'enquiry_type', 'source_of_enquiry', 'subject', 'product_name', 'region',
+            'order_type', 'division', 'prospective_value', 'currency',
+            'due_date', 'target_submission_date', 'last_activity_at', 'created_at',
+            'customer', 'customer_detail',
+            'assigned_to', 'created_by', 'sales_rep', 'regional_manager', 'proposal_engineer',
+            'assigned_to_name', 'created_by_name', 'sales_rep_name', 'regional_manager_name',
+            'proposal_engineer_name',
+        ]
+
+    def get_assigned_to_name(self, obj):
+        return display_name(obj.assigned_to)
+
+    def get_created_by_name(self, obj):
+        return display_name(obj.created_by)
+
+    def get_sales_rep_name(self, obj):
+        return display_name(obj.sales_rep)
+
+    def get_regional_manager_name(self, obj):
+        return display_name(obj.regional_manager)
+
+    def get_proposal_engineer_name(self, obj):
+        return display_name(obj.proposal_engineer)
 
 
 class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer):
