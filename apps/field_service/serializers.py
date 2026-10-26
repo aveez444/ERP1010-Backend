@@ -23,6 +23,7 @@ from .models import (
     ServiceRequirement, ServiceEnquiry,
     ServiceQuotation, ServiceQuotationLineItem, ServiceQuotationAttachment,
     ServiceOA, ServiceOALineItem,
+    ServiceInvoice, ServiceInvoiceLineItem,
 )
 
 
@@ -1703,7 +1704,7 @@ class ServiceOALineItemSerializer(serializers.ModelSerializer):
             'tax_amount',
             'line_total',
         ]
-        read_only_fields = ['id', 'tax_amount', 'line_total']
+        read_only_fields = ['id', 'soa', 'tax_amount', 'line_total']
 
 
 class ServiceOASerializer(serializers.ModelSerializer):
@@ -1781,3 +1782,163 @@ class ServiceOASerializer(serializers.ModelSerializer):
             return obj.po_attachment.url
         return None
 
+
+
+class ServiceInvoiceLineItemSerializer(serializers.ModelSerializer):
+    line_type_display = serializers.CharField(source='get_line_type_display', read_only=True)
+    service_oa_line_item_name = serializers.CharField(source='service_oa_line_item.item_name', read_only=True, allow_null=True)
+    service_contract_number = serializers.CharField(source='service_contract.contract_number', read_only=True, allow_null=True)
+
+    class Meta:
+        model = ServiceInvoiceLineItem
+        fields = [
+            'id',
+            'invoice',
+            'service_oa_line_item',
+            'service_oa_line_item_name',
+            'service_contract',
+            'service_contract_number',
+            'line_type',
+            'line_type_display',
+            'service_type',
+            'item_name',
+            'description',
+            'sac_code',
+            'hsn_code',
+            'quantity',
+            'unit',
+            'unit_price',
+            'tax_percent',
+            'tax_amount',
+            'line_total',
+        ]
+        read_only_fields = ['id', 'invoice', 'tax_amount', 'line_total']
+
+    def to_internal_value(self, data):
+        data = data.copy() if hasattr(data, 'copy') else dict(data)
+        for fk in ['service_oa_line_item', 'service_contract']:
+            if fk in data and (data[fk] == '' or data[fk] is None):
+                data[fk] = None
+        return super().to_internal_value(data)
+
+
+class ServiceInvoiceSerializer(serializers.ModelSerializer):
+    line_items = ServiceInvoiceLineItemSerializer(many=True, required=False)
+    customer_name = serializers.CharField(source='customer.company_name', read_only=True)
+    customer_email = serializers.CharField(source='customer.email', read_only=True, allow_null=True)
+    customer_phone = serializers.CharField(source='customer.phone', read_only=True, allow_null=True)
+    created_by_name = serializers.SerializerMethodField(read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    invoice_type_display = serializers.CharField(source='get_invoice_type_display', read_only=True)
+    soa_number = serializers.CharField(source='service_oa.soa_number', read_only=True, allow_null=True)
+    contract_number = serializers.CharField(source='service_contract.contract_number', read_only=True, allow_null=True)
+    ticket_number = serializers.CharField(source='service_ticket.ticket_number', read_only=True, allow_null=True)
+    visit_number = serializers.CharField(source='service_visit.visit_number', read_only=True, allow_null=True)
+
+    class Meta:
+        model = ServiceInvoice
+        fields = [
+            'id',
+            'tenant',
+            'invoice_number',
+            'customer',
+            'customer_name',
+            'customer_email',
+            'customer_phone',
+            'service_oa',
+            'soa_number',
+            'service_contract',
+            'contract_number',
+            'service_ticket',
+            'ticket_number',
+            'service_visit',
+            'visit_number',
+            'invoice_type',
+            'invoice_type_display',
+            'po_number',
+            'po_date',
+            'invoice_date',
+            'payment_due_date',
+            'bill_to',
+            'ship_to',
+            'place_of_supply',
+            'state_code',
+            'contact_name',
+            'contact_phone',
+            'contact_email',
+            'currency',
+            'exchange_rate',
+            'taxable_amount',
+            'cgst_amount',
+            'sgst_amount',
+            'igst_amount',
+            'tax_amount',
+            'round_off',
+            'grand_total',
+            'status',
+            'status_display',
+            'is_cancelled',
+            'cancellation_reason',
+            'cancelled_at',
+            'notes',
+            'payment_terms',
+            'line_items',
+            'created_by',
+            'created_by_name',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'tenant',
+            'invoice_number',
+            'taxable_amount',
+            'cgst_amount',
+            'sgst_amount',
+            'igst_amount',
+            'tax_amount',
+            'round_off',
+            'grand_total',
+            'created_by',
+            'created_at',
+            'updated_at',
+        ]
+
+    def to_internal_value(self, data):
+        data = data.copy() if hasattr(data, 'copy') else dict(data)
+        for date_field in ['po_date', 'payment_due_date', 'invoice_date']:
+            if date_field in data and (data[date_field] == '' or data[date_field] is None):
+                data[date_field] = None
+        for fk_field in ['service_oa', 'service_contract', 'service_ticket', 'service_visit']:
+            if fk_field in data and (data[fk_field] == '' or data[fk_field] is None):
+                data[fk_field] = None
+        return super().to_internal_value(data)
+
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            return obj.created_by.get_full_name() or obj.created_by.username
+        return None
+
+    @transaction.atomic
+    def create(self, validated_data):
+        lines_data = validated_data.pop('line_items', [])
+        invoice = ServiceInvoice.objects.create(**validated_data)
+        for line in lines_data:
+            ServiceInvoiceLineItem.objects.create(invoice=invoice, **line)
+        invoice.recalculate_totals()
+        return invoice
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        lines_data = validated_data.pop('line_items', None)
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+
+        if lines_data is not None:
+            instance.line_items.all().delete()
+            for line in lines_data:
+                ServiceInvoiceLineItem.objects.create(invoice=instance, **line)
+            instance.recalculate_totals()
+
+        return instance

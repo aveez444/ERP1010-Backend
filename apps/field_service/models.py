@@ -1739,3 +1739,247 @@ class ServiceOALineItem(models.Model):
         return f"{self.item_name} ({self.get_line_type_display()}) × {self.quantity}"
 
 
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ServiceInvoice & ServiceInvoiceLineItem
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ServiceInvoice(TenantModelMixin):
+    """
+    Dedicated Service GST Tax Invoice generated for customer support & field service:
+      - Service OA billing (milestone or full)
+      - Service Contract AMC installments (monthly, quarterly, annually)
+      - Service Visit completion / Chargeable work & spares
+      - Ad-hoc / standalone service billing
+    """
+    STATUS_CHOICES = [
+        ('DRAFT', 'Draft'),
+        ('CONFIRMED', 'Confirmed'),
+        ('CANCELLED', 'Cancelled'),
+    ]
+
+    INVOICE_TYPE_CHOICES = [
+        ('SOA_BILLING', 'Service OA Billing'),
+        ('CONTRACT_AMC', 'Contract / AMC Installment'),
+        ('VISIT_COMPLETION', 'Visit Completion & Spares'),
+        ('ADHOC_SERVICE', 'Ad-hoc Service'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    invoice_number = models.CharField(max_length=50, unique=True, blank=True)
+
+    customer = models.ForeignKey(
+        Customer, on_delete=models.CASCADE,
+        related_name='service_invoices'
+    )
+
+    # Optional source links
+    service_oa = models.ForeignKey(
+        'ServiceOA', on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='invoices'
+    )
+    service_contract = models.ForeignKey(
+        'ServiceContract', on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='invoices'
+    )
+    service_ticket = models.ForeignKey(
+        'ServiceTicket', on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='invoices'
+    )
+    service_visit = models.ForeignKey(
+        'ServiceVisit', on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='invoices'
+    )
+
+    invoice_type = models.CharField(
+        max_length=30, choices=INVOICE_TYPE_CHOICES, default='SOA_BILLING'
+    )
+
+    # PO / Reference details
+    po_number = models.CharField(max_length=100, blank=True)
+    po_date = models.DateField(null=True, blank=True)
+    invoice_date = models.DateField(default=timezone.localdate)
+    payment_due_date = models.DateField(null=True, blank=True)
+
+    # Addresses
+    bill_to = models.JSONField(default=dict, blank=True)
+    ship_to = models.JSONField(default=dict, blank=True)
+    place_of_supply = models.CharField(max_length=100, blank=True)
+    state_code = models.CharField(max_length=100, blank=True)
+
+    # Contact
+    contact_name = models.CharField(max_length=255, blank=True)
+    contact_phone = models.CharField(max_length=20, blank=True)
+    contact_email = models.EmailField(blank=True)
+
+    currency = models.CharField(max_length=10, default='INR')
+    exchange_rate = models.DecimalField(max_digits=12, decimal_places=4, default=1)
+
+    # Financials
+    taxable_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    cgst_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    sgst_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    igst_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    tax_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    round_off = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    grand_total = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+
+    status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default='DRAFT'
+    )
+    is_cancelled = models.BooleanField(default=False)
+    cancellation_reason = models.TextField(blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    notes = models.TextField(blank=True)
+    payment_terms = models.TextField(blank=True)
+
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='created_service_invoices'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['tenant', 'status']),
+            models.Index(fields=['tenant', 'customer']),
+            models.Index(fields=['tenant', 'invoice_date']),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self.invoice_number:
+            with transaction.atomic():
+                last = (
+                    ServiceInvoice.objects
+                    .select_for_update()
+                    .filter(tenant=self.tenant)
+                    .order_by('-created_at')
+                    .first()
+                )
+                number = 1
+                if last and last.invoice_number:
+                    try:
+                        number = int(last.invoice_number.split('-')[-1]) + 1
+                    except (IndexError, ValueError):
+                        number = 1
+                year = timezone.now().year
+                self.invoice_number = f"SINV-{year}-{number:04d}"
+
+        super().save(*args, **kwargs)
+
+    def recalculate_totals(self):
+        """Recalculate invoice totals from line items."""
+        lines = self.line_items.all()
+        taxable = Decimal('0.00')
+        cgst = Decimal('0.00')
+        sgst = Decimal('0.00')
+        igst = Decimal('0.00')
+        total_tax = Decimal('0.00')
+
+        # Check intra-state vs inter-state
+        is_interstate = False
+        tenant_state = ''
+        if hasattr(self.tenant, 'gstin') and self.tenant.gstin and len(self.tenant.gstin) >= 2:
+            tenant_state = self.tenant.gstin[:2]
+        elif hasattr(self.tenant, 'state'):
+            tenant_state = str(self.tenant.state).strip().lower()
+
+        cust_state = str(self.state_code or self.bill_to.get('state_code') or self.bill_to.get('state') or '').strip().lower()
+        if tenant_state and cust_state:
+            is_interstate = (tenant_state != cust_state and tenant_state != cust_state[:2])
+
+        for line in lines:
+            line_base = Decimal(str(line.quantity or 0)) * Decimal(str(line.unit_price or 0))
+            tax_rate = Decimal(str(line.tax_percent or 0)) / Decimal('100')
+            line_tax = line_base * tax_rate
+            taxable += line_base
+            total_tax += line_tax
+
+            if is_interstate:
+                igst += line_tax
+            else:
+                cgst += (line_tax / Decimal('2'))
+                sgst += (line_tax / Decimal('2'))
+
+        self.taxable_amount = taxable
+        self.tax_amount = total_tax
+        self.cgst_amount = cgst
+        self.sgst_amount = sgst
+        self.igst_amount = igst
+        raw_total = taxable + total_tax
+        rounded = round(raw_total)
+        self.round_off = Decimal(str(rounded)) - raw_total
+        self.grand_total = Decimal(str(rounded))
+        self.save(update_fields=[
+            'taxable_amount', 'tax_amount', 'cgst_amount', 'sgst_amount',
+            'igst_amount', 'round_off', 'grand_total', 'updated_at'
+        ])
+
+    def __str__(self):
+        return f"{self.invoice_number} — {self.customer}"
+
+
+class ServiceInvoiceLineItem(models.Model):
+    LINE_TYPE_CHOICES = [
+        ('SERVICE', 'Service Line'),
+        ('PRODUCT_SPARE', 'Product / Spare'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    invoice = models.ForeignKey(
+        ServiceInvoice, on_delete=models.CASCADE,
+        related_name='line_items'
+    )
+    service_oa_line_item = models.ForeignKey(
+        'ServiceOALineItem', on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='invoice_lines'
+    )
+    service_contract = models.ForeignKey(
+        'ServiceContract', on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='invoice_lines'
+    )
+
+    line_type = models.CharField(
+        max_length=20, choices=LINE_TYPE_CHOICES, default='SERVICE'
+    )
+    service_type = models.CharField(max_length=30, blank=True)
+    item_name = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+
+    sac_code = models.CharField(max_length=50, blank=True, help_text='SAC code for services (e.g. 9987)')
+    hsn_code = models.CharField(max_length=50, blank=True, help_text='HSN code for spares')
+
+    quantity = models.DecimalField(max_digits=10, decimal_places=2, default=1)
+    unit = models.CharField(max_length=50, default='NOS')
+    unit_price = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    tax_percent = models.DecimalField(max_digits=5, decimal_places=2, default=18.0)
+    tax_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    line_total = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+
+    class Meta:
+        ordering = ['id']
+
+    def save(self, *args, **kwargs):
+        if self.quantity is not None:
+            self.quantity = abs(self.quantity)
+        if self.unit_price is not None:
+            self.unit_price = abs(self.unit_price)
+
+        base = Decimal(str(self.quantity or 0)) * Decimal(str(self.unit_price or 0))
+        self.tax_amount = base * (Decimal(str(self.tax_percent or 0)) / Decimal('100'))
+        self.line_total = base
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.item_name} × {self.quantity}"

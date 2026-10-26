@@ -13,6 +13,7 @@ from .views import (
     ServiceEnquiryViewSet,
     ServiceQuotationViewSet,
     ServiceOAViewSet,
+    ServiceInvoiceViewSet,
 )
 
 router = DefaultRouter()
@@ -28,5 +29,6 @@ router.register(r'requirements', ServiceRequirementViewSet, basename='requiremen
 router.register(r'enquiries', ServiceEnquiryViewSet, basename='service-enquiries')
 router.register(r'quotations', ServiceQuotationViewSet, basename='service-quotations')
 router.register(r'oa', ServiceOAViewSet, basename='service-oa')
+router.register(r'invoices', ServiceInvoiceViewSet, basename='service-invoices')
 
 urlpatterns = router.urls
