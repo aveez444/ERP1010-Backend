@@ -23,6 +23,7 @@ from .models import (
     ServiceRequirement, ServiceEnquiry,
     ServiceQuotation, ServiceQuotationLineItem, ServiceQuotationAttachment,
     ServiceOA, ServiceOALineItem,
+    ServiceInvoice, ServiceInvoiceLineItem,
 )
 from .serializers import (
     EngineerProfileSerializer,
@@ -35,16 +36,51 @@ from .serializers import (
     ServiceQuotationSerializer, ServiceQuotationLineItemSerializer,
     ServiceQuotationAttachmentSerializer,
     ServiceOASerializer, ServiceOALineItemSerializer,
+    ServiceInvoiceSerializer, ServiceInvoiceLineItemSerializer,
 )
 
 
 def _get_tenant_user(request):
     """Safely fetch TenantUser for the current user and tenant."""
+    user = getattr(request, 'user', None)
+    tenant = getattr(request, 'tenant', None)
+    if not user or not getattr(user, 'is_authenticated', False) or not tenant:
+        return None
     return TenantUser.objects.filter(
-        user=request.user,
-        tenant=request.tenant
+        user=user,
+        tenant=tenant
     ).first()
 
+
+def _get_customer_address_snapshots(customer):
+    """Safely extracts bill_to and ship_to fallback dictionaries from a Customer."""
+    if not customer:
+        return {}, {}
+    billing_addr = customer.addresses.filter(address_type='BILLING').first() or customer.addresses.first()
+    shipping_addr = customer.addresses.filter(address_type='SHIPPING').first() or billing_addr
+
+    poc = customer.pocs.first()
+
+    bill_to = {
+        'company_name': customer.company_name,
+        'address': billing_addr.address_line if billing_addr else '',
+        'city': (billing_addr.city if billing_addr and billing_addr.city else customer.city) or '',
+        'state': (billing_addr.state if billing_addr and billing_addr.state else customer.state) or '',
+        'gstin': customer.gst_number or '',
+        'contact_person': poc.name if poc else '',
+        'contact_phone': (poc.phone if poc and poc.phone else customer.telephone_primary) or '',
+        'contact_email': (poc.email if poc and poc.email else customer.email) or '',
+    }
+
+    ship_to = {
+        'company_name': customer.company_name,
+        'address': shipping_addr.address_line if shipping_addr else bill_to['address'],
+        'city': (shipping_addr.city if shipping_addr and shipping_addr.city else bill_to['city']) or '',
+        'state': (shipping_addr.state if shipping_addr and shipping_addr.state else bill_to['state']) or '',
+        'gstin': customer.gst_number or '',
+    }
+
+    return bill_to, ship_to
 
 def _require_manager_role(request, action_description="perform this action"):
     """Enforce manager-only access."""
@@ -522,9 +558,9 @@ class ServiceTicketViewSet(ModelPermissionMixin, TenantModelViewSet):
         _require_manager_role(request, "approve and close service tickets")
         ticket = self.get_object()
 
-        if ticket.status != 'RESOLVED':
+        if ticket.status not in ('RESOLVED', 'IN_PROGRESS'):
             raise ValidationError(
-                f"Cannot approve ticket with status '{ticket.status}'. Ticket must be in RESOLVED status."
+                f"Cannot approve ticket with status '{ticket.status}'. Ticket must be in RESOLVED or IN_PROGRESS status."
             )
 
         ticket.status = 'CLOSED'
@@ -730,9 +766,9 @@ class ServiceVisitViewSet(ModelPermissionMixin, TenantModelViewSet):
         _require_manager_role(request, "approve service visits")
         visit = self.get_object()
 
-        if visit.status != 'SUBMITTED':
+        if visit.status not in ('SUBMITTED', 'COMPLETED'):
             raise ValidationError(
-                f"Cannot approve visit with status '{visit.status}'. Only SUBMITTED visits can be approved."
+                f"Cannot approve visit with status '{visit.status}'. Only logged/submitted visits can be approved."
             )
 
         now = timezone.now()
@@ -759,9 +795,9 @@ class ServiceVisitViewSet(ModelPermissionMixin, TenantModelViewSet):
         _require_manager_role(request, "reject service visits")
         visit = self.get_object()
 
-        if visit.status != 'SUBMITTED':
+        if visit.status not in ('SUBMITTED', 'COMPLETED'):
             raise ValidationError(
-                f"Cannot reject visit with status '{visit.status}'. Only SUBMITTED visits can be rejected."
+                f"Cannot reject visit with status '{visit.status}'. Only logged/submitted visits can be rejected."
             )
 
         rejection_reason = request.data.get('rejection_reason', '').strip()
@@ -1684,3 +1720,302 @@ class ServiceOAViewSet(ModelPermissionMixin, TenantModelViewSet):
 
 # Alias for flexible routing / imports
 ProfitabilityReportView = ProfitabilityReportViewSet
+
+
+class ServiceInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
+    """
+    ViewSet for managing Field Service GST Tax Invoices.
+    Supports generation from Service OA, Service Contracts, and completed Service Visits.
+    """
+    queryset = ServiceInvoice.objects.all().select_related(
+        'customer', 'service_oa', 'service_contract',
+        'service_ticket', 'service_visit', 'created_by'
+    ).prefetch_related('line_items')
+    serializer_class = ServiceInvoiceSerializer
+    permission_classes = [IsAuthenticated]
+
+    def check_permissions(self, request):
+        tenant_user = _get_tenant_user(request)
+        if tenant_user and tenant_user.role in ['manager', 'employee', 'admin']:
+            super(ModelPermissionMixin, self).check_permissions(request)
+            return
+        super().check_permissions(request)
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        customer_id = self.request.query_params.get('customer')
+        if customer_id:
+            qs = qs.filter(customer_id=customer_id)
+
+        status_param = self.request.query_params.get('status')
+        if status_param and status_param != 'ALL':
+            qs = qs.filter(status=status_param)
+
+        soa_id = self.request.query_params.get('service_oa')
+        if soa_id:
+            qs = qs.filter(service_oa_id=soa_id)
+
+        contract_id = self.request.query_params.get('service_contract')
+        if contract_id:
+            qs = qs.filter(service_contract_id=contract_id)
+
+        search = self.request.query_params.get('search')
+        if search:
+            qs = qs.filter(
+                Q(invoice_number__icontains=search) |
+                Q(customer__company_name__icontains=search) |
+                Q(po_number__icontains=search)
+            )
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(
+            tenant=self.request.tenant,
+            created_by=self.request.user
+        )
+
+    @action(detail=False, methods=['get'], url_path='prefill')
+    def prefill(self, request):
+        """
+        Pre-fills invoice payload from a source entity (SOA, CONTRACT, or VISIT).
+        """
+        source_type = request.query_params.get('source_type')
+        source_id = request.query_params.get('source_id')
+
+        if not source_id or not source_type:
+            return Response(
+                {"detail": "Both source_type and source_id are required."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        data = {
+            'source_type': source_type,
+            'source_id': source_id,
+            'line_items': [],
+        }
+
+        if source_type == 'SOA':
+            soa = ServiceOA.objects.filter(id=source_id, tenant=request.tenant).first()
+            if not soa:
+                return Response({"detail": "Service OA not found."}, status=status.HTTP_404_NOT_FOUND)
+
+            cust = soa.customer
+            cust_bill_fallback, cust_ship_fallback = _get_customer_address_snapshots(cust)
+
+            data['customer'] = str(soa.customer_id)
+            data['customer_name'] = cust.company_name if cust else ''
+            data['service_oa'] = str(soa.id)
+            data['soa_number'] = soa.soa_number
+            data['invoice_type'] = 'SOA_BILLING'
+            data['po_number'] = soa.po_number or ''
+            data['po_date'] = str(soa.po_date) if soa.po_date else ''
+
+            bill_to = dict(soa.billing_snapshot or {})
+            for k, v in cust_bill_fallback.items():
+                if not bill_to.get(k):
+                    bill_to[k] = v
+
+            ship_to = dict(soa.shipping_snapshot or {})
+            for k, v in cust_ship_fallback.items():
+                if not ship_to.get(k):
+                    ship_to[k] = v
+
+            data['bill_to'] = bill_to
+            data['ship_to'] = ship_to
+            data['state_code'] = bill_to.get('state', '') or bill_to.get('state_code', '')
+            data['place_of_supply'] = bill_to.get('city', '') or bill_to.get('state', '')
+            data['contact_name'] = bill_to.get('contact_person', '')
+            data['contact_phone'] = bill_to.get('contact_phone', '')
+            data['contact_email'] = bill_to.get('contact_email', '')
+            data['currency'] = soa.currency
+            data['exchange_rate'] = str(soa.exchange_rate)
+
+            lines = []
+            for item in soa.line_items.all():
+                lines.append({
+                    'service_oa_line_item': str(item.id),
+                    'line_type': item.line_type,
+                    'service_type': item.service_type,
+                    'item_name': item.item_name,
+                    'description': item.description,
+                    'sac_code': item.sac_code or ('9987' if item.line_type == 'SERVICE' else ''),
+                    'hsn_code': item.hsn_code or ('8421' if item.line_type != 'SERVICE' else ''),
+                    'quantity': str(item.quantity),
+                    'unit': item.unit,
+                    'unit_price': str(item.unit_price),
+                    'tax_percent': str(item.tax_percent),
+                    'line_total': str(item.line_total),
+                })
+            data['line_items'] = lines
+
+        elif source_type == 'CONTRACT':
+            contract = ServiceContract.objects.filter(id=source_id, tenant=request.tenant).first()
+            if not contract:
+                return Response({"detail": "Service Contract not found."}, status=status.HTTP_404_NOT_FOUND)
+
+            cust = contract.customer
+            cust_bill_fallback, cust_ship_fallback = _get_customer_address_snapshots(cust)
+
+            data['customer'] = str(contract.customer_id)
+            data['customer_name'] = cust.company_name if cust else ''
+            data['service_contract'] = str(contract.id)
+            data['contract_number'] = contract.contract_number
+            if contract.service_oa:
+                data['service_oa'] = str(contract.service_oa_id)
+                data['soa_number'] = contract.service_oa.soa_number
+                data['po_number'] = contract.service_oa.po_number or ''
+                data['po_date'] = str(contract.service_oa.po_date) if contract.service_oa.po_date else ''
+
+            data['invoice_type'] = 'CONTRACT_AMC'
+            data['bill_to'] = cust_bill_fallback
+            data['ship_to'] = cust_ship_fallback
+            data['state_code'] = cust_bill_fallback.get('state', '')
+            data['place_of_supply'] = cust_bill_fallback.get('city', '') or cust_bill_fallback.get('state', '')
+            data['contact_name'] = cust_bill_fallback.get('contact_person', '')
+            data['contact_phone'] = cust_bill_fallback.get('contact_phone', '')
+            data['contact_email'] = cust_bill_fallback.get('contact_email', '')
+
+            data['line_items'] = [{
+                'service_contract': str(contract.id),
+                'line_type': 'SERVICE',
+                'service_type': contract.service_type,
+                'item_name': f"{contract.get_service_type_display()} — {contract.billing_frequency.capitalize()} Installment",
+                'description': f"Covering {len(contract.instruments_covered)} instruments. Contract ref: {contract.contract_number}",
+                'sac_code': contract.sac_code or '9987',
+                'hsn_code': '',
+                'quantity': '1',
+                'unit': contract.billing_unit or 'LOT',
+                'unit_price': str(contract.contract_value),
+                'tax_percent': '18.00',
+                'line_total': str(contract.contract_value),
+            }]
+
+        elif source_type == 'VISIT':
+            visit = ServiceVisit.objects.filter(id=source_id, tenant=request.tenant).first()
+            if not visit:
+                return Response({"detail": "Service Visit not found."}, status=status.HTTP_404_NOT_FOUND)
+
+            cust = None
+            if visit.ticket and visit.ticket.customer:
+                cust = visit.ticket.customer
+            elif visit.service_contract:
+                cust = visit.service_contract.customer
+
+            if cust:
+                cust_bill_fallback, cust_ship_fallback = _get_customer_address_snapshots(cust)
+                data['customer'] = str(cust.id)
+                data['customer_name'] = cust.company_name
+                data['bill_to'] = cust_bill_fallback
+                data['ship_to'] = cust_ship_fallback
+                data['state_code'] = cust_bill_fallback.get('state', '')
+                data['place_of_supply'] = cust_bill_fallback.get('city', '') or cust_bill_fallback.get('state', '')
+                data['contact_name'] = cust_bill_fallback.get('contact_person', '')
+                data['contact_phone'] = cust_bill_fallback.get('contact_phone', '')
+                data['contact_email'] = cust_bill_fallback.get('contact_email', '')
+
+            data['service_visit'] = str(visit.id)
+            data['visit_number'] = visit.visit_number
+            if visit.ticket:
+                data['service_ticket'] = str(visit.ticket_id)
+                data['ticket_number'] = visit.ticket.ticket_number
+            if visit.service_contract:
+                data['service_contract'] = str(visit.service_contract_id)
+                data['contract_number'] = visit.service_contract.contract_number
+
+            data['invoice_type'] = 'VISIT_COMPLETION'
+
+            lines = [{
+                'line_type': 'SERVICE',
+                'service_type': visit.ticket.ticket_type if visit.ticket else 'BREAKDOWN',
+                'item_name': f"Field Service Visit Charge — {visit.visit_number}",
+                'description': visit.work_performed or 'On-site engineering visit & testing',
+                'sac_code': '9987',
+                'hsn_code': '',
+                'quantity': str(visit.man_days_consumed if visit.man_days_consumed > 0 else 1),
+                'unit': 'DAYS',
+                'unit_price': '6500.00',
+                'tax_percent': '18.00',
+                'line_total': str((visit.man_days_consumed if visit.man_days_consumed > 0 else 1) * Decimal('6500.00')),
+            }]
+
+            for spare in visit.spares_consumed.all():
+                unit_price = spare.unit_sell_price if spare.unit_sell_price > 0 else spare.unit_cost_price
+                qty = spare.quantity or Decimal('1.00')
+                lines.append({
+                    'line_type': 'PRODUCT_SPARE',
+                    'service_type': '',
+                    'item_name': spare.product.name if spare.product else (spare.part_no or 'Spare Part'),
+                    'description': spare.description or f"Part No: {spare.part_no or '—'}",
+                    'sac_code': '',
+                    'hsn_code': getattr(spare.product, 'hsn_code', '8421') if spare.product else '8421',
+                    'quantity': str(qty),
+                    'unit': 'NOS',
+                    'unit_price': str(unit_price),
+                    'tax_percent': '18.00',
+                    'line_total': str(qty * unit_price),
+                })
+            data['line_items'] = lines
+
+        return Response(data)
+
+    @action(detail=True, methods=['post'], url_path='confirm')
+    @transaction.atomic
+    def confirm(self, request, pk=None):
+        """
+        Confirm Service Invoice:
+          - Transitions status from DRAFT -> CONFIRMED
+          - Recalculates final totals
+        """
+        invoice = self.get_object()
+        if invoice.status == 'CONFIRMED':
+            return Response({
+                "message": f"Service Invoice {invoice.invoice_number} is already confirmed.",
+                "invoice": ServiceInvoiceSerializer(invoice, context={'request': request}).data
+            })
+
+        invoice.status = 'CONFIRMED'
+        invoice.save(update_fields=['status', 'updated_at'])
+        invoice.recalculate_totals()
+
+        # ERP Finance Integration (safe hook)
+        try:
+            from apps.finance.models_erp import ErpDocument, ErpDocType, ErpDocStatus
+            # Check if an ErpDocument already exists
+            ErpDocument.objects.get_or_create(
+                tenant=invoice.tenant,
+                doc_type=ErpDocType.SALES_INVOICE,
+                erp_id=str(invoice.id),
+                defaults={
+                    'erp_number': invoice.invoice_number,
+                    'doc_date': invoice.invoice_date,
+                    'party_name': invoice.customer.company_name,
+                    'amount': invoice.grand_total,
+                    'status': ErpDocStatus.WAITING,
+                    'created_by': request.user,
+                }
+            )
+        except Exception:
+            pass
+
+        return Response({
+            "message": f"Service Invoice {invoice.invoice_number} confirmed successfully.",
+            "invoice": ServiceInvoiceSerializer(invoice, context={'request': request}).data
+        })
+
+    @action(detail=True, methods=['post'], url_path='cancel')
+    def cancel(self, request, pk=None):
+        """
+        Cancel Service Invoice.
+        """
+        invoice = self.get_object()
+        reason = request.data.get('reason', '')
+        invoice.status = 'CANCELLED'
+        invoice.is_cancelled = True
+        invoice.cancellation_reason = reason
+        invoice.cancelled_at = timezone.now()
+        invoice.save(update_fields=['status', 'is_cancelled', 'cancellation_reason', 'cancelled_at', 'updated_at'])
+
+        return Response({
+            "message": f"Service Invoice {invoice.invoice_number} cancelled.",
+            "invoice": ServiceInvoiceSerializer(invoice, context={'request': request}).data
+        })
