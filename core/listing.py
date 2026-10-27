@@ -17,7 +17,8 @@ class OptionalPagination(PageNumberPagination):
     def paginate_queryset(self, queryset, request, view=None):
         if 'page' not in request.query_params and 'page_size' not in request.query_params:
             return None
-        return super().paginate_queryset(queryset, request, view)
+        from core.pagination import stable_order
+        return super().paginate_queryset(stable_order(queryset), request, view)
 
 
 def display_name(user):

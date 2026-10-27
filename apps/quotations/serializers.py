@@ -4,7 +4,7 @@ from rest_framework import serializers
 from django.db import transaction
 from django.utils import timezone
 from apps.customers.serializers import CustomerReadSerializer, CustomerPOCSerializer
-from apps.enquiries.serializers import EnquirySerializer, CustomerListSerializer
+from apps.enquiries.serializers import EnquirySerializer
 from core.listing import display_name
 from apps.products.models import Product
 from .models import (

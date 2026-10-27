@@ -31,11 +31,6 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
     permission_classes = [IsAuthenticated]
     pagination_class = None
 
-    def get_serializer_class(self):
-        if self.action == 'list':
-            return EnquiryListSerializer
-        return EnquirySerializer
-
     def _get_tenant_user(self):
         if not hasattr(self, '_tenant_user'):
             self._tenant_user = TenantUser.objects.filter(
@@ -71,7 +66,7 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
                 Q(proposal_engineer=self.request.user)
             ).distinct()
 
-        if self.action == 'list':
+        if self.action in ('list', 'overdue'):   # same lean rows, so the same joins (overdue made 800+ queries)
             queryset = queryset.select_related(
                 'customer', 'poc', 'assigned_to', 'created_by',
                 'sales_rep', 'regional_manager', 'proposal_engineer'

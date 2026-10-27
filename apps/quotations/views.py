@@ -263,6 +263,34 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         return Response({"message": "Quotation sent to client"})
 
+    # The client's answer, set from the external quotation page ("Under negotiation / Accepted / Rejected" buttons).
+    # These were in the first version of the ERP and went missing later while the screens kept calling them.
+    @action(detail=True, methods=["post"])
+    def mark_negotiating(self, request, pk=None):
+        quotation = self.get_object()
+        quotation.client_status = "UNDER_NEGOTIATION"
+        quotation.save(update_fields=["client_status"])
+        return Response({"message": "Marked as under negotiation"})
+
+    @action(detail=True, methods=["post"])
+    def mark_accepted(self, request, pk=None):
+        quotation = self.get_object()
+        quotation.client_status = "ACCEPTED"
+        quotation.save(update_fields=["client_status"])
+        return Response({"message": "Quotation accepted by client"})
+
+    @action(detail=True, methods=["post"])
+    def mark_rejected(self, request, pk=None):
+        quotation = self.get_object()
+        quotation.client_status = "REJECTED_BY_CLIENT"
+        fields = ["client_status"]
+        remark = request.data.get("remark") or request.data.get("reason")
+        if remark:
+            quotation.manager_remark = remark
+            fields.append("manager_remark")
+        quotation.save(update_fields=fields)
+        return Response({"message": "Quotation rejected by client"})
+
     @action(detail=False, methods=["get"])
     def dashboard_stats(self, request):
         qs = Quotation.objects.all()
