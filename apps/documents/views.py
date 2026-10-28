@@ -20,6 +20,7 @@ from apps.quotations.models import Quotation
 from apps.proforma.models import ProformaInvoice
 from apps.orders.models import OrderAcknowledgement
 from apps.logistics.models import SalesInvoice
+from apps.field_service.models import ServiceInvoice
 from apps.accounts.models import TenantUser
 from .models import TenantLetterhead
 from .pdf_engine import generate_quotation_pdf, split_gst, amount_in_words
@@ -1987,8 +1988,11 @@ def _serialize_invoice_payload(context: dict, lh=None) -> dict:
             'invoice_type': getattr(inv, 'invoice_type', 'TAX INVOICE') if inv else 'TAX INVOICE',
             'location': getattr(inv, 'location', '') if inv else '',
             'contact_name': getattr(inv, 'contact_name', '') if inv else '',
-            'contact_number': getattr(inv, 'contact_number', '') if inv else '',
+            'contact_number': getattr(inv, 'contact_number', '') or getattr(inv, 'contact_phone', ''),
             'contact_email': getattr(inv, 'contact_email', '') if inv else '',
+            'place_of_supply': context.get('place_of_supply') or getattr(inv, 'place_of_supply', ''),
+            'service_category': context.get('service_category', ''),
+            'service_ref': context.get('service_ref', ''),
         } if inv else {},
 
         'order': {
@@ -1998,6 +2002,7 @@ def _serialize_invoice_payload(context: dict, lh=None) -> dict:
 
         'oa_number': context.get('oa_number') or '',
         'back_order_number': context.get('back_order_number') or '',
+        'is_service_invoice': bool(context.get('is_service_invoice', False)),
 
         'customer': {
             'company_name': getattr(c, 'company_name', '') if c else '',
@@ -2024,14 +2029,275 @@ def _serialize_invoice_payload(context: dict, lh=None) -> dict:
     }
 
 
+
+
+def build_service_invoice_context(service_invoice: ServiceInvoice) -> dict:
+    """
+    Build document context for a ServiceInvoice (Field Service / Customer Support),
+    matching the schema expected by frontend React InvoiceDocument.
+    """
+    customer = service_invoice.customer
+    tenant = service_invoice.tenant
+    lh = getattr(tenant, 'letterhead', None)
+
+    company_name    = (lh and lh.company_name) or (tenant.company_name if getattr(tenant, 'company_name', '').lower() != 'apocorp' else '') or "Steam Equipments Limited"
+    company_address = (lh and lh.company_address) or getattr(tenant, 'company_address', '') or "No-44, Tiny Industrial Estate, Kondhwa Budruk, Pune - 411048"
+    company_city    = (lh and lh.company_city)    or "Pune"
+    company_phone   = (lh and lh.company_phone)   or ""
+    company_email   = (lh and lh.company_email)   or ""
+    company_gstin   = (lh and lh.company_gstin)   or getattr(tenant, 'gstin', '') or ""
+    company_pan     = (lh and lh.company_pan)     or ""
+    company_state   = (lh and lh.company_state)   or getattr(tenant, 'company_state', '') or "Maharashtra"
+
+    bank_name           = (lh and lh.bank_name)           or "Bank Of India"
+    bank_account_name   = (lh and lh.bank_account_name)   or "Steam Equipments Limited"
+    bank_branch         = (lh and lh.bank_branch)         or "Wanawadi Branch, Pune - 411048"
+    bank_account_number = (lh and lh.bank_account_number) or "052030150000017"
+    bank_ifsc           = (lh and lh.bank_ifsc)           or "BKID0000520"
+    bank_micr           = (lh and lh.bank_micr)           or ""
+
+    line_items_qs = list(service_invoice.line_items.all())
+
+    # Determine intra-state vs inter-state
+    if service_invoice.igst_amount and service_invoice.igst_amount > 0:
+        intra_state = False
+    elif (service_invoice.cgst_amount and service_invoice.cgst_amount > 0) or (service_invoice.sgst_amount and service_invoice.sgst_amount > 0):
+        intra_state = True
+    else:
+        bill_to_st = (service_invoice.bill_to or {}).get("state", "") or getattr(customer, "state", "") or ""
+        cust_state = (service_invoice.state_code or bill_to_st or "").strip().lower()
+        comp_state = (company_state or "").strip().lower()
+        intra_state = bool(cust_state and comp_state and (cust_state == comp_state or cust_state.startswith("27") or "maharashtra" in cust_state))
+
+    taxable_amount = Decimal(str(service_invoice.taxable_amount or 0))
+    total_tax = Decimal(str(service_invoice.tax_amount or 0))
+
+    if intra_state:
+        cgst = Decimal(str(service_invoice.cgst_amount or 0))
+        sgst = Decimal(str(service_invoice.sgst_amount or 0))
+        if cgst == 0 and sgst == 0 and total_tax > 0:
+            half = (total_tax / 2).quantize(Decimal("0.01"))
+            cgst = half
+            sgst = half
+        igst = Decimal("0")
+    else:
+        cgst = Decimal("0")
+        sgst = Decimal("0")
+        igst = Decimal(str(service_invoice.igst_amount or 0)) or total_tax
+
+    grand_total = Decimal(str(service_invoice.grand_total or (taxable_amount + cgst + sgst + igst)))
+
+    # Compute effective tax rates
+    eff_rate = ((total_tax / taxable_amount) * 100).quantize(Decimal("0.01")) if taxable_amount else Decimal("0")
+    if intra_state:
+        cgst_rate = (eff_rate / 2).quantize(Decimal("0.01"))
+        sgst_rate = (eff_rate / 2).quantize(Decimal("0.01"))
+        igst_rate = Decimal("0")
+    else:
+        cgst_rate = Decimal("0")
+        sgst_rate = Decimal("0")
+        igst_rate = eff_rate
+
+    # Enrich line items
+    enriched_items = []
+    for item in line_items_qs:
+        qty = Decimal(str(getattr(item, "quantity", 0) or 0))
+        price = Decimal(str(getattr(item, "unit_price", 0) or 0))
+        tax_pct = Decimal(str(getattr(item, "tax_percent", 0) or 0))
+
+        line_taxable = (qty * price).quantize(Decimal("0.01"))
+        line_tax_amt = Decimal(str(getattr(item, "tax_amount", 0) or 0))
+        if line_tax_amt == 0 and tax_pct:
+            line_tax_amt = (line_taxable * tax_pct / 100).quantize(Decimal("0.01"))
+        total = (line_taxable + line_tax_amt).quantize(Decimal("0.01"))
+
+        if intra_state:
+            half_line = (line_tax_amt / 2).quantize(Decimal("0.01"))
+            cgst_line = half_line
+            sgst_line = half_line
+            igst_line = Decimal("0")
+        else:
+            cgst_line = Decimal("0")
+            sgst_line = Decimal("0")
+            igst_line = line_tax_amt
+
+        desc = item.item_name
+        if item.description and item.description.strip() and item.description.strip() != item.item_name.strip():
+            desc = f"{item.item_name} - {item.description}"
+
+        code = item.sac_code or item.hsn_code or "9987"
+
+        enriched_items.append({
+            "job_code": item.service_type or "",
+            "customer_part_no": "",
+            "part_no": "",
+            "description": desc,
+            "hsn_code": code,
+            "quantity": qty,
+            "unit": getattr(item, "unit", "NOS") or "NOS",
+            "unit_price": price,
+            "tax_group_code": f"GST {tax_pct}%",
+            "tax_percent": tax_pct,
+            "taxable_amount": line_taxable,
+            "cgst_amount": cgst_line,
+            "sgst_amount": sgst_line,
+            "igst_amount": igst_line,
+            "tax_amount": line_tax_amt,
+            "total": total,
+        })
+
+    # Build GST rows
+    buckets = {}
+    for item in line_items_qs:
+        code = item.sac_code or item.hsn_code or "9987"
+        qty = Decimal(str(getattr(item, "quantity", 0) or 0))
+        price = Decimal(str(getattr(item, "unit_price", 0) or 0))
+        tax_pct = Decimal(str(getattr(item, "tax_percent", 0) or 0))
+
+        line_taxable = (qty * price).quantize(Decimal("0.01"))
+        line_tax_amt = Decimal(str(getattr(item, "tax_amount", 0) or 0))
+        if line_tax_amt == 0 and tax_pct:
+            line_tax_amt = (line_taxable * tax_pct / 100).quantize(Decimal("0.01"))
+
+        if code not in buckets:
+            buckets[code] = {
+                "taxable": Decimal("0.00"),
+                "tax_total": Decimal("0.00"),
+                "cgst": Decimal("0.00"),
+                "sgst": Decimal("0.00"),
+                "igst": Decimal("0.00"),
+            }
+        buckets[code]["taxable"] += line_taxable
+        buckets[code]["tax_total"] += line_tax_amt
+        if intra_state:
+            half = (line_tax_amt / 2).quantize(Decimal("0.01"))
+            buckets[code]["cgst"] += half
+            buckets[code]["sgst"] += half
+        else:
+            buckets[code]["igst"] += line_tax_amt
+
+    gst_rows = []
+    for code, vals in buckets.items():
+        row_taxable = vals["taxable"]
+        row_tax = vals["tax_total"]
+        row_rate = ((row_tax / row_taxable) * 100).quantize(Decimal("0.01")) if row_taxable else Decimal("0")
+        c_rate = (row_rate / 2).quantize(Decimal("0.01")) if intra_state else Decimal("0")
+        s_rate = (row_rate / 2).quantize(Decimal("0.01")) if intra_state else Decimal("0")
+        i_rate = row_rate if not intra_state else Decimal("0")
+
+        gst_rows.append({
+            "hsn": code,
+            "taxable": vals["taxable"],
+            "cgst_rate": c_rate,
+            "cgst": vals["cgst"],
+            "sgst_rate": s_rate,
+            "sgst": vals["sgst"],
+            "igst_rate": i_rate,
+            "igst": vals["igst"],
+            "tax_total": vals["tax_total"],
+        })
+
+    order_ref = ""
+    oa_ref = ""
+    service_ref = ""
+    if service_invoice.service_oa:
+        oa_ref = getattr(service_invoice.service_oa, "oa_number", "")
+        order_ref = oa_ref
+        service_ref = f"Service OA: {oa_ref}"
+    elif service_invoice.service_contract:
+        order_ref = getattr(service_invoice.service_contract, "contract_number", "")
+        service_ref = f"Contract: {order_ref}"
+    elif service_invoice.service_ticket:
+        order_ref = getattr(service_invoice.service_ticket, "ticket_number", "")
+        service_ref = f"Ticket: {order_ref}"
+    elif service_invoice.service_visit:
+        order_ref = getattr(service_invoice.service_visit, "visit_number", "")
+        service_ref = f"Visit: {order_ref}"
+
+    bill_to = dict(service_invoice.bill_to or {})
+    ship_to = dict(service_invoice.ship_to or {})
+    if not ship_to or not any(ship_to.values()):
+        ship_to = dict(bill_to)
+
+    # State extraction fallback
+    if not bill_to.get("state"):
+        addr = str(bill_to.get("address") or bill_to.get("address_line") or "").lower()
+        if "maharashtra" in addr or "pune" in addr or "mumbai" in addr:
+            bill_to["state"] = "Maharashtra"
+            bill_to["state_code"] = "27"
+    if not ship_to.get("state") and bill_to.get("state"):
+        ship_to["state"] = bill_to.get("state")
+        ship_to["state_code"] = bill_to.get("state_code", "27")
+
+    dummy_order = type('DummyOrder', (), {
+        'order_number': order_ref or service_invoice.po_number or "—",
+        'currency': service_invoice.currency or "INR",
+        'tenant': tenant,
+    })()
+
+    category_name = (
+        service_invoice.get_invoice_type_display()
+        if hasattr(service_invoice, 'get_invoice_type_display')
+        else service_invoice.invoice_type
+    ) or 'Customer Support & Field Service'
+
+    return {
+        "invoice": service_invoice,
+        "order": dummy_order,
+        "customer": customer,
+        "invoice_date": service_invoice.invoice_date,
+        "payment_due_date": service_invoice.payment_due_date,
+        "po_date": service_invoice.po_date,
+        "oa_number": oa_ref,
+        "order_number": dummy_order.order_number,
+        "back_order_number": "",
+        "company_name": company_name,
+        "company_address": company_address,
+        "company_phone": company_phone,
+        "company_email": company_email,
+        "company_gstin": company_gstin,
+        "company_pan": company_pan,
+        "company_state": company_state,
+        "bank_name": bank_name,
+        "bank_account_name": bank_account_name,
+        "bank_branch": bank_branch,
+        "bank_account_number": bank_account_number,
+        "bank_ifsc": bank_ifsc,
+        "bank_micr": bank_micr,
+        "customer_name": getattr(customer, "company_name", ""),
+        "bill_to": bill_to,
+        "ship_to": ship_to,
+        "line_items": enriched_items,
+        "net_amount": taxable_amount,
+        "cgst_amount": cgst,
+        "sgst_amount": sgst,
+        "igst_amount": igst,
+        "cgst_rate": cgst_rate,
+        "sgst_rate": sgst_rate,
+        "igst_rate": igst_rate,
+        "tax_amount": total_tax,
+        "grand_total": grand_total,
+        "gst_rows": gst_rows,
+        "amount_in_words": amount_in_words(grand_total, service_invoice.currency or "INR"),
+        "invoice_currency": service_invoice.currency or "INR",
+        "prepared_by": "",
+        "is_service_invoice": True,
+        "service_ref": service_ref,
+        "service_category": category_name,
+        "place_of_supply": service_invoice.place_of_supply or bill_to.get("state", "Maharashtra"),
+    }
+
+
 class InvoiceDocumentDataView(APIView):
     """
     GET /api/documents/invoice/{id}/data/
     Returns full document context data for frontend React invoice preview & printing.
+    Supports both logistics SalesInvoice and customer support ServiceInvoice.
     """
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):
+        # 1. Try SalesInvoice
         try:
             invoice = (
                 SalesInvoice.objects
@@ -2049,20 +2315,51 @@ class InvoiceDocumentDataView(APIView):
                 )
                 .get(pk=pk, tenant=request.tenant)
             )
+            context = build_invoice_context(invoice)
+            context["prepared_by"] = request.user.get_full_name() or request.user.username
+
+            lh = None
+            try:
+                lh = invoice.order.tenant.letterhead
+            except Exception:
+                pass
+
+            serialized_data = _serialize_invoice_payload(context, lh=lh)
+            return Response(serialized_data, status=status.HTTP_200_OK)
         except SalesInvoice.DoesNotExist:
-            raise Http404
-
-        context = build_invoice_context(invoice)
-        context["prepared_by"] = request.user.get_full_name() or request.user.username
-
-        lh = None
-        try:
-            lh = invoice.order.tenant.letterhead
-        except Exception:
             pass
 
-        serialized_data = _serialize_invoice_payload(context, lh=lh)
-        return Response(serialized_data, status=status.HTTP_200_OK)
+        # 2. Try ServiceInvoice (Field Service / Customer Support)
+        try:
+            service_invoice = (
+                ServiceInvoice.objects
+                .select_related(
+                    'customer',
+                    'service_oa',
+                    'service_contract',
+                    'service_ticket',
+                    'service_visit',
+                    'tenant',
+                    'tenant__letterhead',
+                )
+                .prefetch_related(
+                    'line_items',
+                )
+                .get(pk=pk, tenant=request.tenant)
+            )
+            context = build_service_invoice_context(service_invoice)
+            context["prepared_by"] = request.user.get_full_name() or request.user.username
+
+            lh = None
+            try:
+                lh = service_invoice.tenant.letterhead
+            except Exception:
+                pass
+
+            serialized_data = _serialize_invoice_payload(context, lh=lh)
+            return Response(serialized_data, status=status.HTTP_200_OK)
+        except ServiceInvoice.DoesNotExist:
+            raise Http404("Invoice not found.")
 
 
 
