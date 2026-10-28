@@ -1,12 +1,6 @@
 #!/bin/bash
 set -e
 
-echo "Installing/checking Playwright Chromium..."
-python -m playwright install chromium
-
-echo "Installing/checking Playwright system dependencies..."
-python -m playwright install-deps chromium
-
 echo "Running migrations..."
 python manage.py migrate
 
