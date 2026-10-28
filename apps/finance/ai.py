@@ -12,7 +12,7 @@ engine that works without it; AI makes the answers better, never required.
 
 import os
 
-MODEL = 'claude-opus-5-5'
+MODEL = os.environ.get('ANTHROPIC_MODEL', '').strip() or 'claude-opus-5-5'   # set ANTHROPIC_MODEL in backend/.env to change it
 FALLBACK_BETA = 'server-side-fallback-2026-07-01'
 
 

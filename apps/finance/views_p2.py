@@ -25,7 +25,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import TenantUser
 
 from . import (
-    access, ai, assistant, audit_portal, capture, chain, close, collect, forecast, guardian, itc, variance, wcap,
+    access, ai, assistant, audit_portal, capture, chain, close, collect, forecast, guardian, howto, itc, variance, wcap,
 )
 from .models import AccountingPeriod, FinancialYear, Ledger, LedgerKind, Voucher, VoucherStatus
 from .models_ext import FinanceMember, FinanceRole
@@ -156,11 +156,13 @@ class AssistantView(APIView):
                          'suggestions': ['How much cash do we have?', 'Who owes us the most?', 'What is our profit this month?',
                                          'How much did we spend on rent this year?', 'Why did profit change last month?',
                                          'Biggest payments this quarter', 'GST payable for last month',
-                                         'Cash forecast for the next 13 weeks', 'Any risks or red flags?', 'Top 5 customers this year']})
+                                         'Cash forecast for the next 13 weeks', 'Any risks or red flags?', 'Top 5 customers this year'],
+                         'howto': howto.topics()})
 
     def post(self, request):
         _require(request, 'reports.view')
-        return Response(assistant.ask(request.tenant, request.user, request.data.get('question', ''), request.data.get('history') or []))
+        return Response(assistant.ask(request.tenant, request.user, request.data.get('question', ''), request.data.get('history') or [],
+                                      guide=request.data.get('guide') or None))
 
 
 # ─────────────────────────────────────────────────────────────────────────────

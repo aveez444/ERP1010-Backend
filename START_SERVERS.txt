@@ -1,0 +1,114 @@
+=====================================================================
+  ApoCorp ERP 44 - start the backend and the frontend on this PC
+=====================================================================
+
+You need TWO terminals (VS Code: Terminal -> New Terminal, then the
+"+" button for the second one). These are PowerShell commands.
+
+Why port 8010? Your Jarvis app already uses 8000 and 5173, so the
+ERP backend runs on 8010 and the frontend is told to talk to 8010.
+
+
+---------------------------------------------------------------------
+ TERMINAL 1 - BACKEND (Django)   ->  http://localhost:8010
+---------------------------------------------------------------------
+Copy these 4 lines, paste, press Enter:
+
+cd "C:\Users\Furqan\Documents\Apocorp ERP\ERP 44 code\ApoCorp-Backend\ApoCorp-Backend"
+..\venv\Scripts\Activate.ps1
+python manage.py migrate
+python manage.py runserver 127.0.0.1:8010
+
+Ready when you see:  Starting development server at http://127.0.0.1:8010/
+(Leave this terminal open. "migrate" only adds new tables; it is safe
+to run every time.)
+
+IMPORTANT - the 2nd line "switches on" the ERP's own Python (venv).
+The prompt then starts with (venv), like:
+    (venv) PS C:\...\ApoCorp-Backend>
+Only after that does  python manage.py ...  work. In a NEW terminal,
+run the first 2 lines again first. Without them, "python" is the
+computer-wide Python and you get "No module named 'pkg_resources'".
+
+You normally do NOT need "makemigrations" - it is only for a developer
+who changed a model. "migrate" is enough to bring your database up to
+date after a git pull.
+
+
+---------------------------------------------------------------------
+ TERMINAL 2 - FRONTEND (React / Vite)
+---------------------------------------------------------------------
+Copy these 2 lines, paste, press Enter:
+
+cd "C:\Users\Furqan\Documents\Apocorp ERP\ERP 44 code\ApoCorp-Frontend\ApoCorp-Frontend"
+npm run dev
+
+(The frontend finds the backend on 8010 by itself - that address is in
+the file .env.local in the frontend folder.)
+
+Ready when you see a line like:  Local:   http://localhost:5174/
+Open THAT address in your browser (the number can change - Vite picks
+a free one because Jarvis uses 5173).
+
+
+---------------------------------------------------------------------
+ SIGN IN
+---------------------------------------------------------------------
+Company code : erpdemo
+Username     : demo            (manager)   or  sales.demo  (employee)
+Password     : Demo@12345
+
+
+---------------------------------------------------------------------
+ STOP
+---------------------------------------------------------------------
+Click in each terminal and press  Ctrl + C
+
+
+---------------------------------------------------------------------
+ IF SOMETHING GOES WRONG
+---------------------------------------------------------------------
+"No module named 'pkg_resources'" or any error that mentions
+"Python314\Lib\site-packages" (terminal 1)
+    The ERP's Python (venv) is not switched on in this terminal, so
+    "python" is the computer-wide Python without the ERP's packages.
+    Run these 2 lines, check the prompt starts with (venv), then
+    run your command again:
+        cd "C:\Users\Furqan\Documents\Apocorp ERP\ERP 44 code\ApoCorp-Backend\ApoCorp-Backend"
+        ..\venv\Scripts\Activate.ps1
+
+"cannot import name ..." (terminal 1), right after a git pull / merge
+    The merge mixed two versions of a file. Tell your developer (or
+    Claude) the full error - it is usually a one-line fix.
+
+"Error: That port is already in use" (terminal 1)
+    The backend is already running in another terminal - use that
+    one, or close it with Ctrl + C first.
+
+"npm" is not recognised / "vite" is not recognised (terminal 2)
+    Install the frontend packages once, then start again:
+    npm install
+    npm run dev
+
+"Invalid credentials" or the login page cannot reach the server
+    Terminal 1 (backend) must be running FIRST and show
+    "Starting development server at http://127.0.0.1:8010/".
+    Without it the login goes to the wrong place (Jarvis on port
+    8000 does not know the ERP users).
+    Also check the file ApoCorp-Frontend\.env.local still says:
+        VITE_API_BASE_URL=http://localhost:8010/api
+    After changing it, press Ctrl + C in terminal 2 and run
+    npm run dev again.
+
+"could not connect to server" / database errors (terminal 1)
+    PostgreSQL is not running: Windows Start -> type "Services" ->
+    find "postgresql" -> Start. Then run terminal 1 again.
+
+
+---------------------------------------------------------------------
+ OPTIONAL - the ApoCorp CRM next to it (for the CRM Link page)
+---------------------------------------------------------------------
+Double-click start.bat in:
+  ERP 44 code\Stand-Alone\ApoCorp-CRM
+It finds free ports by itself and opens the browser.
+How to connect ERP and CRM: ERP 44 code\ERP44_CRM_Link_Guide.docx

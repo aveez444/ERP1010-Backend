@@ -3,7 +3,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.contrib.auth import authenticate
 from rest_framework_simplejwt.tokens import RefreshToken
-from .models import TenantUser
+from .models import TenantUser, TwoFactorAuth
 from apps.tenants.models import Tenant
 
 class TenantLoginView(APIView):
@@ -53,19 +53,25 @@ class TenantLoginView(APIView):
                 status=403
             )
 
-        # Generate new session_key on each login to invalidate previous device sessions
-        tenant_user.session_key = uuid.uuid4()
-        tenant_user.save(update_fields=['session_key'])
+        # Two-step sign-in switched on for this login: no tokens yet, ask for the code first (twofactor.py)
+        from . import twofactor
+        from .views_2fa import issue_tokens
+        tf = TwoFactorAuth.objects.filter(user=user, is_enabled=True).first()
+        if tf:
+            try:
+                twofactor.check_lock(tf)
+                challenge, email_hint = twofactor.start_challenge(tf, tenant)
+            except twofactor.TwoFactorError as exc:
+                return Response({"error": str(exc)}, status=400)
+            return Response({
+                "two_factor_required": True,
+                "method": tf.method,
+                "challenge": challenge,
+                "email_hint": email_hint,
+            })
 
-        refresh = RefreshToken.for_user(user)
-        refresh['session_key'] = str(tenant_user.session_key)
-
-        return Response({
-            "refresh": str(refresh),
-            "access": str(refresh.access_token),
-            "tenant_id": str(tenant.id),
-            "role": tenant_user.role
-        })
+        # issue_tokens gives a new session_key on each login to invalidate previous device sessions
+        return Response(issue_tokens(user, tenant, tenant_user))
 
 
 from django.contrib.auth.models import Permission

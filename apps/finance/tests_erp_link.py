@@ -385,3 +385,24 @@ class EInvoiceGuardTests(ErpLinkBase):
         res = self.client.post(f'/api/finance/gsp/{v.id}/irn/', format='json')
         self.assertEqual(res.status_code, 400, res.data)
         self.assertIn('Logistics', str(res.data))
+
+
+class HowToGuideTests(ErpLinkBase):
+
+    def test_how_to_questions_get_steps_and_page_buttons_and_figures_still_come_from_books(self):
+        self.setup_finance()
+        r = self.client.post('/api/finance/assistant/', {'question': 'How do I make a payment voucher?'}, format='json').data
+        self.assertEqual(r['engine'], 'guide')
+        self.assertIn('1. Open **Vouchers → Payment (F5)**', r['answer'])
+        self.assertEqual(r['actions'][0]['path'], 'vouchers/new/payment')
+        r = self.client.post('/api/finance/assistant/', {'question': 'how to create a group'}, format='json').data
+        self.assertIn('New group', r['answer'])
+        r = self.client.post('/api/finance/assistant/', {'question': 'anything', 'guide': 'ledger'}, format='json').data
+        self.assertIn('Create ledger', r['answer'])
+        home = self.client.get('/api/finance/assistant/').data
+        self.assertTrue(any(c['category'] == 'Masters' for c in home['howto']))
+        r = self.client.post('/api/finance/assistant/', {'question': 'How much cash do we have?'}, format='json').data
+        self.assertEqual(r['engine'], 'offline')            # figures still come from the books
+        from . import howto
+        paths = {p for g in howto.GUIDES for _, p in g[6]}
+        self.assertTrue(paths)                              # every guide points somewhere

@@ -95,6 +95,7 @@ urlpatterns = [
     path('gst/returns/',                GstReturnListView.as_view()),
     path('gst/2b/',                     Gstr2bView.as_view()),
     path('gst/invoices/',               GstInvoicesView.as_view()),
+    path('gst/gstins/',                 GstinsView.as_view()),   # before gst/<kind>/, which would otherwise catch it
     path('gst/<str:kind>/<uuid:pk>/',   EDocView.as_view()),
     path('gst/<str:kind>/',             GstReturnView.as_view()),
 
@@ -131,7 +132,6 @@ urlpatterns = [
     path('search/',                     SearchView.as_view()),
 
     # Phase 3
-    path('gst/gstins/',                 GstinsView.as_view()),
     path('tags/pnl/',                   TagPnlView.as_view()),
     path('inventory/summary/',          StockSummaryView.as_view()),
     path('inventory/on-hand/',          StockOnHandView.as_view()),

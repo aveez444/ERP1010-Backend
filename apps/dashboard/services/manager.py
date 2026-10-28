@@ -830,10 +830,71 @@ class ManagerDashboardService:
         )
 
         # --------------------------------------------------------------
+        # DISPATCH / INVOICING (Logistics)
+        # --------------------------------------------------------------
+        #
+        # Distinct orders of this period that have been dispatched
+        # (a back order in transit / delivered) and that have a
+        # confirmed sales invoice.
+        # --------------------------------------------------------------
+
+        from apps.logistics.models import BackOrder, SalesInvoice
+
+        order_ids = list(orders.values_list("id", flat=True))
+
+        dispatched_ids = set(
+            BackOrder.objects.filter(
+                tenant=self.tenant,
+                order_id__in=order_ids,
+                status__in=["IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"],
+            ).values_list("order_id", flat=True)
+        )
+
+        invoices = SalesInvoice.objects.filter(
+            tenant=self.tenant,
+            order_id__in=order_ids,
+            status="CONFIRMED",
+        )
+
+        invoiced_ids = set(invoices.values_list("order_id", flat=True))
+
+        invoiced_value = (
+            invoices.aggregate(
+                total=Coalesce(
+                    Sum("grand_total"),
+                    ZERO_MONEY,
+                )
+            )["total"]
+            or ZERO
+        )
+
+        dispatched_value = (
+            orders.filter(id__in=dispatched_ids).aggregate(
+                total=Coalesce(
+                    Sum("total_value"),
+                    ZERO_MONEY,
+                )
+            )["total"]
+            or ZERO
+        )
+
+        # --------------------------------------------------------------
         # RETURN
         # --------------------------------------------------------------
 
         return {
+            "dispatched": {
+                "count": len(dispatched_ids),
+                "value": serialize_money(
+                    dispatched_value
+                ),
+            },
+            "invoiced": {
+                "count": len(invoiced_ids),
+                "value": serialize_money(
+                    invoiced_value
+                ),
+            },
             "enquiries": {
                 "count": enquiry_count,
 
@@ -999,6 +1060,130 @@ class ManagerDashboardService:
                 "username",
             )
         )
+
+    # ==================================================================
+    # MONTH-ON-MONTH SALES BY REP
+    # ==================================================================
+
+    def _rep_trend(self, months=12, top=5):
+        """
+        Confirmed sales per sales rep per month for the last `months`
+        months (ending this month), for the top `top` reps by total.
+
+        Independent of the selected period: a month-on-month view
+        always needs the full year. Attribution follows Enquiry.assigned_to.
+        """
+
+        from django.db.models.functions import TruncMonth
+
+        today = timezone.localdate()
+        year, month = today.year, today.month - (months - 1)
+        while month <= 0:
+            month += 12
+            year -= 1
+        start = today.replace(year=year, month=month, day=1)
+
+        keys = []
+        y, m = start.year, start.month
+        for _ in range(months):
+            keys.append(f"{y:04d}-{m:02d}")
+            m += 1
+            if m > 12:
+                m, y = 1, y + 1
+
+        rows = (
+            self._tenant_filter(Order.objects.all())
+            .filter(created_at__date__gte=start)
+            .exclude(oa__is_cancelled=True)
+            .filter(oa__quotation__enquiry__assigned_to__isnull=False)
+            .annotate(month=TruncMonth("created_at"))
+            .values("month", "oa__quotation__enquiry__assigned_to")
+            .annotate(total=Coalesce(Sum("total_value"), ZERO_MONEY))
+        )
+
+        by_rep = {}
+        for row in rows:
+            rep_id = row["oa__quotation__enquiry__assigned_to"]
+            key = row["month"].strftime("%Y-%m")
+            if key in keys:
+                by_rep.setdefault(rep_id, {})[key] = row["total"] or ZERO
+
+        users = {u.id: u for u in User.objects.filter(id__in=by_rep.keys())}
+        reps = []
+        for rep_id, values in by_rep.items():
+            u = users.get(rep_id)
+            series = [values.get(k, ZERO) for k in keys]
+            total = sum(series, ZERO)
+            reps.append({
+                "id": rep_id,
+                "name": (u.get_full_name() or u.username) if u else "—",
+                "values": [serialize_money(v) for v in series],
+                "total": serialize_money(total),
+                "average": serialize_money(total / months),
+                "_total": total,
+            })
+
+        reps.sort(key=lambda r: r["_total"], reverse=True)
+        for r in reps:
+            r.pop("_total")
+
+        from datetime import date as _date
+        return {
+            "months": keys,
+            "labels": [_date(int(k[:4]), int(k[5:]), 1).strftime("%b") for k in keys],
+            "reps": reps[:top],
+        }
+
+    def _company_trend(self, months=12):
+        """
+        Whole-company confirmed sales per month for the last `months` months,
+        next to the same months one year earlier, with order counts.
+        """
+
+        from django.db.models.functions import TruncMonth
+        from datetime import date as _date
+
+        today = timezone.localdate()
+        year, month = today.year, today.month - (months - 1)
+        while month <= 0:
+            month += 12
+            year -= 1
+        start = today.replace(year=year, month=month, day=1)
+        prev_start = start.replace(year=start.year - 1)
+
+        keys = []
+        y, m = start.year, start.month
+        for _ in range(months):
+            keys.append(f"{y:04d}-{m:02d}")
+            m += 1
+            if m > 12:
+                m, y = 1, y + 1
+
+        rows = (
+            self._tenant_filter(Order.objects.all())
+            .filter(created_at__date__gte=prev_start)
+            .exclude(oa__is_cancelled=True)
+            .annotate(month=TruncMonth("created_at"))
+            .values("month")
+            .annotate(total=Coalesce(Sum("total_value"), ZERO_MONEY), count=Count("id"))
+        )
+        by_month = {r["month"].strftime("%Y-%m"): r for r in rows if r["month"]}
+
+        def last_year(key):
+            return f"{int(key[:4]) - 1:04d}{key[4:]}"
+
+        this_year = [by_month.get(k, {}).get("total") or ZERO for k in keys]
+        prior = [by_month.get(last_year(k), {}).get("total") or ZERO for k in keys]
+        return {
+            "months": keys,
+            "labels": [_date(int(k[:4]), int(k[5:]), 1).strftime("%b") for k in keys],
+            "this_year": [serialize_money(v) for v in this_year],
+            "last_year": [serialize_money(v) for v in prior],
+            "orders": [by_month.get(k, {}).get("count") or 0 for k in keys],
+            "total": serialize_money(sum(this_year, ZERO)),
+            "total_last_year": serialize_money(sum(prior, ZERO)),
+            "average": serialize_money(sum(this_year, ZERO) / months),
+        }
 
     # ==================================================================
     # EMPLOYEE PERFORMANCE
@@ -1603,6 +1788,14 @@ class ManagerDashboardService:
 
             "sales_trend": (
                 self._sales_trend()
+            ),
+
+            "rep_trend": (
+                self._rep_trend()
+            ),
+
+            "company_trend": (
+                self._company_trend()
             ),
 
             "employee_performance": (

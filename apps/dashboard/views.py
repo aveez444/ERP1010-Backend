@@ -259,3 +259,33 @@ class ManagerProductAnalyticsView(DashboardBaseView):
         serializer = ManagerProductAnalyticsSerializer(data)
 
         return Response({"success": True, "data": serializer.data}, status=status.HTTP_200_OK)
+
+
+# ======================================================================
+# MODULE DASHBOARDS (Purchase, Inventory, Vendors, Engineering, Projects, MRP)
+# ======================================================================
+
+from .services.modules import BUILDERS as MODULE_BUILDERS  # noqa: E402
+
+# Projects and MRP are manager modules in the sidebar; their dashboards follow the same rule.
+MANAGER_ONLY_MODULES = {"projects", "mrp"}
+
+
+class ModuleDashboardView(DashboardBaseView):
+    """
+    GET /api/dashboard/module/<module>/      module = purchase | inventory | vendors | engineering | projects | mrp
+    Company-wide operational dashboard for one ERP module (tenant-scoped).
+    """
+
+    def get(self, request, module, *args, **kwargs):
+        builder = MODULE_BUILDERS.get(module)
+        if not builder:
+            return self.validation_error_response(f"Unknown dashboard '{module}'.")
+        context = self.get_user_context(request)
+        if module in MANAGER_ONLY_MODULES:
+            require_team_access(context)
+        return Response(
+            {"success": True, "data": builder(context.tenant)},
+            status=status.HTTP_200_OK,
+        )
+

@@ -16,6 +16,7 @@ from django.db.models import F, Max, Min, Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from .reqcache import memo
 from .defaults import DEFAULT_APPROVAL_RULES, RESERVED_GROUPS, STARTER_LEDGERS, SYSTEM_LEDGERS
 from .models import (
     VOUCHER_PREFIX, AccountGroup, AccountingPeriod, ApprovalRule, BillType, FinanceAuditLog,
@@ -78,6 +79,7 @@ def audit(tenant, user, action, entity_type, entity_id, label='', **details):
     )
 
 
+@memo
 def get_settings(tenant):
     settings, _ = FinanceSettings.objects.get_or_create(tenant=tenant)
     return settings
@@ -118,6 +120,7 @@ def create_financial_year(tenant, start_date, user=None):
     return fy
 
 
+@memo
 def get_financial_year(tenant, d, required=True):
     fy = FinancialYear.objects.filter(tenant=tenant, start_date__lte=d, end_date__gte=d).first()
     if not fy and required:
@@ -275,6 +278,7 @@ def _sum_by_ledger(qs):
     }
 
 
+@memo
 def compute_balances(tenant, from_date, to_date, ledgers=None, entry_q=None, openings=True):
     """
     {ledger_id: {'opening', 'debit', 'credit', 'closing'}} — signed, debit positive.

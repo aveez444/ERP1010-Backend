@@ -5,6 +5,7 @@ from django.utils import timezone
 from apps.customers.serializers import CustomerReadSerializer, CustomerPOCSerializer
 from .models import Enquiry, EnquiryAttachment, EnquiryDelayReason, EnquiryFollowUp
 from core.mixins import CustomerLockValidationMixin
+from core.listing import display_name
 
 
 class EnquiryFollowUpSerializer(serializers.ModelSerializer):

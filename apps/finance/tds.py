@@ -19,6 +19,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Q, Sum
 
+from .reqcache import memo
 from .models import DeducteeType, Ledger, LedgerEntry, LedgerKind, Nature, Side, TaxType, Voucher, VoucherStatus, VoucherType
 from .models_ext import TdsChallan, TdsEntry, TdsNature, TdsSection
 
@@ -238,6 +239,7 @@ def late_interest(entry_amount, deducted_on, deposit_date, month_start, nature=T
     return money(Decimal(entry_amount) * Decimal('0.015') * months_or_part(deducted_on, deposit_date))
 
 
+@memo
 def pending_by_month(tenant, nature=TdsNature.TDS, as_of=None):
     """Deducted but not yet deposited, grouped by month, with due date and interest if paid on as_of."""
     from django.utils import timezone
