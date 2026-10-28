@@ -5,7 +5,6 @@ from django.utils import timezone
 from apps.customers.serializers import CustomerReadSerializer, CustomerPOCSerializer
 from .models import Enquiry, EnquiryAttachment, EnquiryDelayReason, EnquiryFollowUp
 from core.mixins import CustomerLockValidationMixin
-from core.listing import display_name
 
 
 class EnquiryFollowUpSerializer(serializers.ModelSerializer):
@@ -88,56 +87,6 @@ class EnquiryRevisionSerializer(serializers.ModelSerializer):
         return None
 
 
-class EnquiryListSerializer(serializers.ModelSerializer):
-    """
-    Lightweight read serializer for Enquiry listing pages.
-    Omits heavy nested relations (revisions, attachments, delay_reasons, follow_ups)
-    which execute N+1 database queries, providing instant response times.
-    """
-    customer_detail = CustomerReadSerializer(source='customer', read_only=True)
-    poc_detail = CustomerPOCSerializer(source='poc', read_only=True)
-
-    regional_manager_name = serializers.SerializerMethodField(read_only=True)
-    sales_rep_name = serializers.SerializerMethodField(read_only=True)
-    proposal_engineer_name = serializers.SerializerMethodField(read_only=True)
-    assigned_to_name = serializers.SerializerMethodField(read_only=True)
-    created_by_name = serializers.SerializerMethodField(read_only=True)
-
-    class Meta:
-        model = Enquiry
-        fields = "__all__"
-
-    def get_regional_manager_name(self, obj):
-        if obj.regional_manager:
-            full = f"{obj.regional_manager.first_name or ''} {obj.regional_manager.last_name or ''}".strip()
-            return full or obj.regional_manager.username
-        return None
-
-    def get_sales_rep_name(self, obj):
-        if obj.sales_rep:
-            full = f"{obj.sales_rep.first_name or ''} {obj.sales_rep.last_name or ''}".strip()
-            return full or obj.sales_rep.username
-        return None
-
-    def get_proposal_engineer_name(self, obj):
-        if obj.proposal_engineer:
-            full = f"{obj.proposal_engineer.first_name or ''} {obj.proposal_engineer.last_name or ''}".strip()
-            return full or obj.proposal_engineer.username
-        return None
-
-    def get_assigned_to_name(self, obj):
-        if obj.assigned_to:
-            full = f"{obj.assigned_to.first_name or ''} {obj.assigned_to.last_name or ''}".strip()
-            return full or obj.assigned_to.username
-        return None
-
-    def get_created_by_name(self, obj):
-        if obj.created_by:
-            full = f"{obj.created_by.first_name or ''} {obj.created_by.last_name or ''}".strip()
-            return full or obj.created_by.username
-        return None
-
-
 class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer):
     """
     Write serializer for Enquiry with revision support and delay validation.
@@ -152,7 +101,6 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
     
     regional_manager_name = serializers.SerializerMethodField(read_only=True)
     sales_rep_name = serializers.SerializerMethodField(read_only=True)
-    proposal_engineer_name = serializers.SerializerMethodField(read_only=True)
     assigned_to_name = serializers.SerializerMethodField(read_only=True)
     created_by_name = serializers.SerializerMethodField(read_only=True)
     
@@ -180,12 +128,6 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
         if obj.sales_rep:
             full = f"{obj.sales_rep.first_name or ''} {obj.sales_rep.last_name or ''}".strip()
             return full or obj.sales_rep.username
-        return None
-
-    def get_proposal_engineer_name(self, obj):
-        if obj.proposal_engineer:
-            full = f"{obj.proposal_engineer.first_name or ''} {obj.proposal_engineer.last_name or ''}".strip()
-            return full or obj.proposal_engineer.username
         return None
     
     def get_assigned_to_name(self, obj):

@@ -18,9 +18,6 @@ DATABASES = {
         'OPTIONS': {
             'sslmode': 'require',   # Azure requires SSL
         },
-        # Re-use each worker's SSL connection to Azure Postgres for 60 s instead of opening a new one per request
-        'CONN_MAX_AGE': 60,
-        'CONN_HEALTH_CHECKS': True,
     }
 }
 

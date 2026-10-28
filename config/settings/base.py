@@ -68,15 +68,12 @@ INSTALLED_APPS = [
     'apps.production',
     'apps.finance',
     'apps.field_service',
-    'apps.crm_link',
-    'apps.hr',
 
     'storages',
 ]
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
-    'core.compression.ApiGZipMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -87,7 +84,6 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'core.tenant_middleware.TenantMiddleware',
     'apps.finance.middleware.FinanceTimezoneMiddleware',
-    'apps.hr.middleware.IndiaTimeMiddleware',   # HR dates follow India time on /api/hr/ only
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -230,10 +226,6 @@ if _dotenv.exists():
             os.environ.setdefault(_k.strip(), _v.strip())
 
 FINANCE_TIME_ZONE = 'Asia/Kolkata'   # Finance requests use Indian time; the rest of the ERP keeps TIME_ZONE
-HR_TIME_ZONE = 'Asia/Kolkata'        # same for HR (attendance days, leave dates, payroll months)
-# Admin "user" page sends one form field per ticked permission; the ERP has 1,100+ permissions,
-# so Django's default limit of 1,000 fields refused "select all" (TooManyFieldsSent).
-DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
 FINANCE_PUBLIC_URL = config('FINANCE_PUBLIC_URL', default='').rstrip('/')
 FINANCE_BACKUP_DIR = config('FINANCE_BACKUP_DIR', default=str(Path(__file__).resolve().parents[2] / 'backups'))
 EMAIL_TIMEOUT = 20

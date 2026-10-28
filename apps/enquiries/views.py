@@ -11,12 +11,11 @@ from django.shortcuts import get_object_or_404
 
 from core.viewsets import TenantModelViewSet
 from core.mixins import ModelPermissionMixin
-from core.listing import OptionalPagination, split_param
 from apps.accounts.models import TenantUser
 
 from .models import Enquiry, EnquiryAttachment, EnquiryDelayReason, EnquiryFollowUp
 from .serializers import (
-    EnquirySerializer, EnquiryListSerializer, EnquiryAttachmentSerializer, 
+    EnquirySerializer, EnquiryAttachmentSerializer, 
     EnquiryDelayReasonSerializer, EnquiryRevisionSerializer,
     EnquiryFollowUpSerializer
 )
@@ -25,111 +24,32 @@ from .serializers import (
 class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
 
     queryset = Enquiry.objects.select_related(
-        'customer', 'poc', 'assigned_to', 'created_by', 'sales_rep', 'regional_manager', 'proposal_engineer'
-    )
+        'customer', 'assigned_to', 'created_by', 'sales_rep', 'regional_manager'
+    ).prefetch_related('follow_ups', 'follow_ups__follow_up_by')
     serializer_class = EnquirySerializer
     permission_classes = [IsAuthenticated]
-    pagination_class = OptionalPagination
+    pagination_class = None
 
     def _get_tenant_user(self):
-        if not hasattr(self, '_tenant_user'):
-            self._tenant_user = TenantUser.objects.filter(
-                user=self.request.user,
-                tenant=self.request.tenant
-            ).first()
-        return self._tenant_user
-
-    def get_serializer_class(self):
-        if self.action in ('list', 'overdue'):
-            return EnquiryListSerializer
-        return EnquirySerializer
+        return TenantUser.objects.filter(
+            user=self.request.user,
+            tenant=self.request.tenant
+        ).first()
 
     def get_queryset(self):
         queryset = super().get_queryset()
         # Only show latest revisions in main list
         queryset = queryset.filter(is_latest_revision=True)
-
-        if self.action == 'retrieve':
-            # Detail page shows everything: load the related lists in a few queries, not one per row
-            queryset = queryset.prefetch_related(
-                'follow_ups__follow_up_by', 'attachments', 'delay_reasons__created_by',
-                'customer__pocs', 'customer__addresses',
-            )
-
+        
         tenant_user = self._get_tenant_user()
         if tenant_user and tenant_user.role == 'employee':
-            queryset = queryset.filter(
+            return queryset.filter(
                 Q(assigned_to=self.request.user) |
                 Q(created_by=self.request.user) |
                 Q(sales_rep=self.request.user) |
-                Q(regional_manager=self.request.user) |
-                Q(proposal_engineer=self.request.user)
+                Q(regional_manager=self.request.user)
             ).distinct()
-
-        if self.action in ('list', 'overdue'):   # same lean rows, so the same joins (overdue made 800+ queries)
-            queryset = queryset.select_related(
-                'customer', 'poc', 'assigned_to', 'created_by',
-                'sales_rep', 'regional_manager', 'proposal_engineer'
-            ).prefetch_related(
-                'customer__pocs', 'customer__addresses'
-            )
-
         return queryset
-
-    def filter_queryset(self, queryset):
-        """
-        Server-side filters for the list screens (all optional):
-          ?search=      enquiry no. / company / phone / enquiry type
-          ?location=    customer city, state or country
-          ?enquiry_date=YYYY-MM-DD   ?status=NEW,LOST   ?created_by=<user id>
-          ?scope=mine (I am RM, assignee, creator or sales rep)  ·  ?scope=regional (I am the RM)
-        """
-        queryset = super().filter_queryset(queryset)
-        if self.action != 'list':
-            return queryset
-        p = self.request.query_params
-        user = self.request.user
-
-        if p.get('search', '').strip():
-            s = p['search'].strip()
-            queryset = queryset.filter(
-                Q(enquiry_number__icontains=s) | Q(customer__company_name__icontains=s) |
-                Q(customer__telephone_primary__icontains=s) | Q(enquiry_type__icontains=s)
-            )
-        if p.get('location', '').strip():
-            loc = p['location'].strip()
-            queryset = queryset.filter(
-                Q(customer__city__icontains=loc) | Q(customer__state__icontains=loc) |
-                Q(customer__country__icontains=loc)
-            )
-        if p.get('enquiry_date'):
-            queryset = queryset.filter(enquiry_date=p['enquiry_date'])
-        statuses = split_param(self.request, 'status')
-        if statuses:
-            queryset = queryset.filter(status__in=statuses)
-        if p.get('created_by', '').isdigit():
-            queryset = queryset.filter(created_by_id=int(p['created_by']))
-
-        scope = p.get('scope')
-        if scope in ('regional', 'mine'):
-            queryset = queryset.filter(
-                Q(regional_manager=user) | Q(assigned_to=user) | Q(created_by=user) | Q(sales_rep=user)
-            )
-        return queryset.order_by('-created_at', '-id')
-
-    @action(detail=False, methods=['get'])
-    def filter_options(self, request):
-        """Dropdown values for the list filters, so screens don't need the whole list to build them."""
-        creators = (
-            self.get_queryset().exclude(created_by=None)
-            .order_by().values('created_by', 'created_by__first_name', 'created_by__last_name', 'created_by__username')
-            .distinct()
-        )
-        people = []
-        for c in creators:
-            full = f"{c['created_by__first_name'] or ''} {c['created_by__last_name'] or ''}".strip()
-            people.append({'id': c['created_by'], 'name': full or c['created_by__username']})
-        return Response({'created_by': sorted(people, key=lambda x: x['name'].lower())})
 
     def perform_update(self, serializer):
         new_status = self.request.data.get('status')
@@ -427,31 +347,18 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
         """Get enquiry statistics."""
         queryset = self.get_queryset()
         
-        from django.db.models import Case, When, IntegerField
-        today = timezone.now().date()
-        agg = queryset.aggregate(
-            total=Count('id'),
-            pending=Count(Case(When(status='NEW', then=1), output_field=IntegerField())),
-            under_negotiation=Count(Case(When(status='NEGOTIATION', then=1), output_field=IntegerField())),
-            quoted=Count(Case(When(status='PO_RECEIVED', then=1), output_field=IntegerField())),
-            lost=Count(Case(When(status='LOST', then=1), output_field=IntegerField())),
-            regret=Count(Case(When(status='REGRET', then=1), output_field=IntegerField())),
-            total_value=Sum('prospective_value'),
-            overdue=Count(Case(
-                When(due_date__lt=today, status__in=['NEW', 'NEGOTIATION'], then=1),
-                output_field=IntegerField()
-            )),
-        )
-
         stats_data = {
-            "total": agg['total'] or 0,
-            "pending": agg['pending'] or 0,
-            "under_negotiation": agg['under_negotiation'] or 0,
-            "quoted": agg['quoted'] or 0,
-            "lost": agg['lost'] or 0,
-            "regret": agg['regret'] or 0,
-            "total_value": agg['total_value'] or 0,
-            "overdue": agg['overdue'] or 0,
+            "total": queryset.count(),
+            "pending": queryset.filter(status='NEW').count(),
+            "under_negotiation": queryset.filter(status='NEGOTIATION').count(),
+            "quoted": queryset.filter(status='PO_RECEIVED').count(),
+            "lost": queryset.filter(status='LOST').count(),
+            "regret": queryset.filter(status='REGRET').count(),
+            "total_value": queryset.aggregate(total=Sum('prospective_value'))['total'] or 0,
+            "overdue": queryset.filter(
+                due_date__lt=timezone.now().date(),
+                status__in=['NEW', 'NEGOTIATION']
+            ).exclude(due_date__isnull=True).count(),
         }
         
         if stats_data["total"] > 0:

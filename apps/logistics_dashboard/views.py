@@ -150,10 +150,8 @@ class LogisticsDashboardView(APIView):
         
         # ── 2. STATUS DISTRIBUTION (Donut Chart) ────────────────────────────
         status_counts = {}
-        # One grouped count instead of one COUNT query per status
-        by_status = dict(backorders.order_by().values_list('status').annotate(n=Count('id')))
         for status_code, _ in BackOrder.STATUS_CHOICES:
-            count = by_status.get(status_code, 0)
+            count = backorders.filter(status=status_code).count()
             if count > 0:
                 status_counts[status_code] = count
         

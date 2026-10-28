@@ -272,6 +272,25 @@ class EngineerProfileViewSet(ModelPermissionMixin, TenantModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        # Auto-provision EngineerProfile for any active tenant employee who doesn't have one yet
+        if hasattr(self.request, 'tenant') and self.request.tenant:
+            tenant_employees = TenantUser.objects.filter(
+                tenant=self.request.tenant,
+                is_active=True
+            ).select_related('user')
+
+            for tu in tenant_employees:
+                if not EngineerProfile.objects.filter(user=tu.user, tenant=self.request.tenant).exists():
+                    EngineerProfile.objects.create(
+                        user=tu.user,
+                        tenant=self.request.tenant,
+                        primary_region='WEST',
+                        skill_level='MID',
+                        base_daily_rate=Decimal('2500.00'),
+                        region_allowance=Decimal('500.00'),
+                        is_active_field_engineer=True,
+                    )
+
         queryset = super().get_queryset().select_related('user')
 
         # Annotate active_ticket_count (tickets in ASSIGNED or IN_PROGRESS)
@@ -304,24 +323,6 @@ class EngineerProfileViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         return queryset
 
-    def perform_create(self, serializer):
-        tenant_user = _get_tenant_user(self.request)
-        if tenant_user and tenant_user.role != 'manager':
-            raise PermissionDenied("Only managers can add field engineers.")
-
-        user = serializer.validated_data.get('user')
-        if not user:
-            raise ValidationError({"user": "Please select a user to add as a field engineer."})
-
-        # Ensure user belongs to this tenant
-        if not TenantUser.objects.filter(user=user, tenant=self.request.tenant, is_active=True).exists():
-            raise ValidationError({"user": "Selected user does not belong to your organization."})
-
-        if EngineerProfile.objects.filter(user=user).exists():
-            raise ValidationError({"user": f"{user.get_full_name() or user.username} is already registered as a field engineer."})
-
-        serializer.save(tenant=self.request.tenant)
-
     def perform_update(self, serializer):
         instance = self.get_object()
         tenant_user = _get_tenant_user(self.request)
@@ -329,12 +330,6 @@ class EngineerProfileViewSet(ModelPermissionMixin, TenantModelViewSet):
             if instance.user != self.request.user:
                 raise PermissionDenied("You can only update your own engineer profile.")
         serializer.save()
-
-    def perform_destroy(self, instance):
-        tenant_user = _get_tenant_user(self.request)
-        if tenant_user and tenant_user.role != 'manager':
-            raise PermissionDenied("Only managers can remove field engineers.")
-        instance.delete()
 
 
 # ─────────────────────────────────────────────────────────────────────────────

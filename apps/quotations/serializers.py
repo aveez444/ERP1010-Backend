@@ -3,9 +3,8 @@
 from rest_framework import serializers
 from django.db import transaction
 from django.utils import timezone
-from apps.customers.serializers import CustomerReadSerializer, CustomerPOCSerializer
+from apps.customers.serializers import CustomerReadSerializer
 from apps.enquiries.serializers import EnquirySerializer
-from core.listing import display_name
 from apps.products.models import Product
 from .models import (
     Quotation, QuotationLineItem,
@@ -110,116 +109,6 @@ class QuotationAttachmentSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 
-class QuotationListSerializer(serializers.ModelSerializer):
-    """
-    Lightweight read serializer for Quotation listing pages.
-    Excludes heavy nested relations (line_items, terms, attachments, follow_ups)
-    which execute N+1 database queries, providing instant response times and small payloads.
-    """
-    # Enquiry fields
-    enquiry_number = serializers.CharField(source='enquiry.enquiry_number', read_only=True)
-    enquiry_priority = serializers.CharField(source='enquiry.priority', read_only=True)
-    enquiry_status = serializers.CharField(source='enquiry.status', read_only=True)
-
-    # Additional enquiry fields for Requirement Details section
-    enquiry_subject = serializers.CharField(source='enquiry.subject', read_only=True, default='')
-    enquiry_product_name = serializers.CharField(source='enquiry.product_name', read_only=True, default='')
-    enquiry_type = serializers.CharField(source='enquiry.enquiry_type', read_only=True, default='')
-    enquiry_source = serializers.CharField(source='enquiry.source_of_enquiry', read_only=True, default='')
-    enquiry_due_date = serializers.DateField(source='enquiry.due_date', read_only=True)
-    enquiry_target_date = serializers.DateField(source='enquiry.target_submission_date', read_only=True)
-    enquiry_prospective_value = serializers.DecimalField(source='enquiry.prospective_value', max_digits=15, decimal_places=2, read_only=True, default=None)
-    enquiry_currency = serializers.CharField(source='enquiry.currency', read_only=True, default='INR')
-    enquiry_region = serializers.CharField(source='enquiry.region', read_only=True, default='')
-    enquiry_created_by = serializers.SerializerMethodField()
-    enquiry_created_at = serializers.DateTimeField(source='enquiry.created_at', read_only=True)
-
-    enquiry_poc_name = serializers.CharField(source='enquiry.poc_name', read_only=True, default='')
-    enquiry_poc_email = serializers.CharField(source='enquiry.poc_email', read_only=True, default='')
-    enquiry_poc_phone = serializers.CharField(source='enquiry.poc_phone', read_only=True, default='')
-    enquiry_poc_designation = serializers.CharField(source='enquiry.poc_designation', read_only=True, default='')
-
-    assigned_to_id = serializers.IntegerField(source='enquiry.assigned_to.id', read_only=True)
-    assigned_to_name = serializers.SerializerMethodField()
-    regional_manager_name = serializers.SerializerMethodField()
-    sales_rep_name = serializers.SerializerMethodField()
-    enquiry_sales_rep = serializers.SerializerMethodField()
-    proposal_engineer_name = serializers.SerializerMethodField()
-    enquiry_proposal_engineer = serializers.SerializerMethodField()
-
-    enquiry_order_type = serializers.CharField(source='enquiry.order_type', read_only=True, default='')
-    enquiry_division = serializers.CharField(source='enquiry.division', read_only=True, default='')
-
-    customer_detail = CustomerReadSerializer(source='enquiry.customer', read_only=True)
-    po_attachment_url = serializers.SerializerMethodField(read_only=True)
-
-    class Meta:
-        model = Quotation
-        fields = "__all__"
-
-    def get_po_attachment_url(self, obj):
-        if obj.po_attachment:
-            request = self.context.get('request')
-            if request:
-                try:
-                    return request.build_absolute_uri(obj.po_attachment.url)
-                except Exception:
-                    return obj.po_attachment.url
-            return obj.po_attachment.url
-        return None
-
-    def get_assigned_to_name(self, obj):
-        user = obj.enquiry.assigned_to if obj.enquiry else None
-        if user:
-            full = f"{user.first_name or ''} {user.last_name or ''}".strip()
-            return full or user.username
-        return None
-
-    def get_regional_manager_name(self, obj):
-        user = obj.enquiry.regional_manager if obj.enquiry else None
-        if user:
-            full = f"{user.first_name or ''} {user.last_name or ''}".strip()
-            return full or user.username
-        return None
-
-    def get_sales_rep_name(self, obj):
-        user = obj.enquiry.sales_rep if obj.enquiry else None
-        if user:
-            full = f"{user.first_name or ''} {user.last_name or ''}".strip()
-            return full or user.username
-        return None
-
-    def get_enquiry_sales_rep(self, obj):
-        return self.get_sales_rep_name(obj)
-
-    def get_proposal_engineer_name(self, obj):
-        user = obj.enquiry.proposal_engineer if obj.enquiry else None
-        if user:
-            full = f"{user.first_name or ''} {user.last_name or ''}".strip()
-            return full or user.username
-        return None
-
-    def get_enquiry_proposal_engineer(self, obj):
-        return self.get_proposal_engineer_name(obj)
-
-    def get_enquiry_created_by(self, obj):
-        user = obj.enquiry.created_by if obj.enquiry else None
-        if user:
-            full = f"{user.first_name or ''} {user.last_name or ''}".strip()
-            return full or user.username
-        return ''
-
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-        if instance.enquiry:
-            enq = instance.enquiry
-            data['enquiry_poc_name'] = enq.poc_name or (enq.poc.name if enq.poc else '')
-            data['enquiry_poc_email'] = enq.poc_email or (enq.poc.email if enq.poc else '')
-            data['enquiry_poc_phone'] = enq.poc_phone or (enq.poc.phone if enq.poc else '')
-            data['enquiry_poc_designation'] = enq.poc_designation or (enq.poc.designation if enq.poc else '')
-        return data
-
-
 class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializer):
 
     line_items = QuotationLineItemSerializer(many=True)
@@ -255,11 +144,6 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
     regional_manager_name = serializers.SerializerMethodField()
     sales_rep_name = serializers.SerializerMethodField()
     enquiry_sales_rep = serializers.SerializerMethodField()
-    proposal_engineer_name = serializers.SerializerMethodField()
-    enquiry_proposal_engineer = serializers.SerializerMethodField()
-
-    enquiry_order_type = serializers.CharField(source='enquiry.order_type', read_only=True, default='')
-    enquiry_division = serializers.CharField(source='enquiry.division', read_only=True, default='')
 
     customer_detail = CustomerReadSerializer(source='enquiry.customer', read_only=True)
 
@@ -285,10 +169,7 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
         if obj.po_attachment:
             request = self.context.get('request')
             if request:
-                try:
-                    return request.build_absolute_uri(obj.po_attachment.url)
-                except Exception:
-                    return obj.po_attachment.url
+                return request.build_absolute_uri(obj.po_attachment.url)
             return obj.po_attachment.url
         return None
 
@@ -315,16 +196,6 @@ class QuotationSerializer(CustomerLockValidationMixin, serializers.ModelSerializ
 
     def get_enquiry_sales_rep(self, obj):
         return self.get_sales_rep_name(obj)
-
-    def get_proposal_engineer_name(self, obj):
-        user = obj.enquiry.proposal_engineer if obj.enquiry else None
-        if user:
-            full = f"{user.first_name or ''} {user.last_name or ''}".strip()
-            return full or user.username
-        return None
-
-    def get_enquiry_proposal_engineer(self, obj):
-        return self.get_proposal_engineer_name(obj)
 
     def get_enquiry_created_by(self, obj):
         user = obj.enquiry.created_by if obj.enquiry else None

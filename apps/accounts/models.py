@@ -52,35 +52,3 @@ class PasswordResetToken(models.Model):
 
     def __str__(self):
         return f"Reset token for {self.user.email} - {self.created_at}"
-
-
-class TwoFactorAuth(models.Model):
-    """
-    Optional two-step sign-in for one login (each person switches it on or off under Security).
-    method: 'totp' = 6-digit code from an authenticator app (Google / Microsoft Authenticator),
-            'email' = 6-digit code e-mailed at sign-in.
-    Secrets and codes never leave the server except the setup QR / key shown once to the owner.
-    Logic lives in apps/accounts/twofactor.py.
-    """
-    METHOD_CHOICES = (
-        ('totp', 'Authenticator app'),
-        ('email', 'Email code'),
-    )
-
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='two_factor')
-    method = models.CharField(max_length=10, choices=METHOD_CHOICES, default='totp')
-    is_enabled = models.BooleanField(default=False)
-    secret = models.CharField(max_length=64, blank=True)            # base32 key of the active authenticator
-    pending_secret = models.CharField(max_length=64, blank=True)    # key shown during setup, until the first code proves it
-    last_totp_step = models.BigIntegerField(default=0)              # a code is accepted once (no replay)
-    backup_codes = models.JSONField(default=list, blank=True)       # sha256 of unused one-time backup codes
-    email_code_hash = models.CharField(max_length=128, blank=True)
-    email_code_expires = models.DateTimeField(null=True, blank=True)
-    challenge_nonce = models.CharField(max_length=64, blank=True)   # the sign-in attempt waiting for a code
-    failed_attempts = models.PositiveSmallIntegerField(default=0)
-    locked_until = models.DateTimeField(null=True, blank=True)
-    enabled_at = models.DateTimeField(null=True, blank=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    def __str__(self):
-        return f"2FA for {self.user.username} ({'on' if self.is_enabled else 'off'})"

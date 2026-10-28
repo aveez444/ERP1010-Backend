@@ -16,14 +16,7 @@ from .serializers import CustomerSerializer, CustomerReadSerializer, CustomerDro
 class CustomerViewSet(ModelPermissionMixin, TenantModelViewSet):
 
     queryset = Customer.objects.all()
-
-    def get_queryset(self):
-        qs = super().get_queryset()
-        if self.action in ('list', 'retrieve', 'search'):
-            # rows carry their contacts and addresses: load them in 2 queries instead of 2 per customer
-            qs = qs.prefetch_related('pocs', 'addresses')
-        return qs
-
+    
     def get_serializer_class(self):
         if self.action == "list":
             return CustomerReadSerializer

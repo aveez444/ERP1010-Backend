@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -202,10 +202,7 @@ class AccountGroupViewSet(ModelPermissionMixin, TenantModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
-        # ledger_n: ledger count per group in the same query (the serializer used to count per row)
-        return (AccountGroup.objects.filter(tenant=self.request.tenant).select_related('parent')
-                .annotate(ledger_n=Count('ledgers', distinct=True))
-                .order_by(*AccountGroup._meta.ordering))   # annotate() drops Meta.ordering; keep the usual order
+        return AccountGroup.objects.filter(tenant=self.request.tenant).select_related('parent')
 
     def perform_create(self, serializer):
         _require(self.request, 'masters.manage')

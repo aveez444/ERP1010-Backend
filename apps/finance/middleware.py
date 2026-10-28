@@ -6,8 +6,6 @@ between midnight and 5:30 am. The rest of the ERP keeps settings.TIME_ZONE; only
 from django.conf import settings
 from django.utils import timezone
 
-from .reqcache import request_cache
-
 FINANCE_TIME_ZONE = getattr(settings, 'FINANCE_TIME_ZONE', 'Asia/Kolkata')
 
 
@@ -20,10 +18,6 @@ class FinanceTimezoneMiddleware:
             return self.get_response(request)
         timezone.activate(FINANCE_TIME_ZONE)
         try:
-            if request.method in ('GET', 'HEAD'):
-                # Reports ask the same questions many times; answer each once per request (see reqcache)
-                with request_cache():
-                    return self.get_response(request)
             return self.get_response(request)
         finally:
             timezone.deactivate()

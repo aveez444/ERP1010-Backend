@@ -512,8 +512,7 @@ def ask_offline(tenant, question):
         r = call('search_vouchers', text=text or None, from_date=iso(f), to_date=iso(t))
         return (f'{r["count"]} voucher(s) found.\n\n' + _table(['Voucher', 'Date', 'Party', 'Amount'],
                 [[v['number'], v['date'], v['party'] or '—', _short(v['amount'])] for v in r['vouchers'][:10]])), used
-    return ('I can show you how to do any job step by step - try "How do I make a payment voucher?" or '
-            '"How do I create a ledger?".\n\nI can also answer questions like:\n- How much cash do we have?\n- Who owes us the most?\n- What is our profit this month?\n'
+    return ('I can answer questions like:\n- How much cash do we have?\n- Who owes us the most?\n- What is our profit this month?\n'
             '- How much did we spend on rent last quarter?\n- Why did profit change last month?\n- Biggest payments this year\n'
             '- GST payable for August\n- Cash forecast for the next 13 weeks\n- Any risks or red flags?\n\n'
             'Turn on AI in Finance Settings to ask anything in your own words.'), used
@@ -523,21 +522,13 @@ def ask_offline(tenant, question):
 # Entry point
 # ─────────────────────────────────────────────────────────────────────────────
 
-def ask(tenant, user, question, history=None, guide=None):
-    from . import howto
+def ask(tenant, user, question, history=None):
     from .ai import AIUnavailable, status
     question = (question or '').strip()
     if not question:
         from .services import fail
         fail('Type a question.')
-    engine, note, actions = 'offline', '', []
-    # "How do I ..." - step-by-step guides written for these screens (exact labels), with buttons to open the page.
-    g = howto.by_key(guide) if guide else howto.match(question)
-    if g or howto.is_overview(question):
-        answer, actions = howto.answer(g) if g else (howto.overview(), [])
-        AssistantLog.objects.create(tenant=tenant, question=question[:2000], answer=answer[:8000], engine='guide',
-                                    tools_used=[{'tool': 'how_to', 'input': {'guide': g[0] if g else 'overview'}}], user=user)
-        return {'answer': answer, 'engine': 'guide', 'note': '', 'tools_used': [], 'voucher_links': {}, 'actions': actions}
+    engine, note = 'offline', ''
     if status(tenant)['ready']:
         try:
             answer, used = ask_claude(tenant, question, history)
@@ -551,5 +542,4 @@ def ask(tenant, user, question, history=None, guide=None):
     links = {v.voucher_number: str(v.id) for v in Voucher.objects.filter(tenant=tenant, voucher_number__in=numbers)}
     AssistantLog.objects.create(tenant=tenant, question=question[:2000], answer=answer[:8000], engine=engine,
                                 tools_used=_clean(used)[:20], user=user)
-    return {'answer': answer, 'engine': engine, 'note': note, 'tools_used': [u['tool'] for u in used], 'voucher_links': links,
-            'actions': actions}
+    return {'answer': answer, 'engine': engine, 'note': note, 'tools_used': [u['tool'] for u in used], 'voucher_links': links}

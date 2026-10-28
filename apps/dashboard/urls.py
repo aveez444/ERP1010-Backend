@@ -5,7 +5,6 @@ from .views import (
     ManagerDashboardView,
     EmployeeProductAnalyticsView,
     ManagerProductAnalyticsView,
-    ModuleDashboardView,
 )
 
 
@@ -32,11 +31,5 @@ urlpatterns = [
         "manager/products/",
         ManagerProductAnalyticsView.as_view(),
         name="manager-product-analytics",
-    ),
-
-    path(
-        "module/<str:module>/",
-        ModuleDashboardView.as_view(),
-        name="module-dashboard",
     ),
 ]

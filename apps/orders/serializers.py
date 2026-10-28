@@ -126,31 +126,16 @@ class OrderAcknowledgementSerializer(
         source='quotation.enquiry.assigned_to.id', read_only=True
     )
     sales_rep_name = serializers.SerializerMethodField(read_only=True)
-    proposal_engineer_name = serializers.SerializerMethodField(read_only=True)
     assigned_to_name = serializers.SerializerMethodField(read_only=True)
     regional_manager_name = serializers.SerializerMethodField(read_only=True)
     created_by_name = serializers.SerializerMethodField(read_only=True)
     po_attachment_url = serializers.SerializerMethodField(read_only=True)
-
-    enquiry_order_type = serializers.CharField(
-        source='quotation.enquiry.order_type', read_only=True, default=''
-    )
-    enquiry_division = serializers.CharField(
-        source='quotation.enquiry.division', read_only=True, default=''
-    )
 
     def get_sales_rep_name(self, obj):
         rep = obj.quotation.enquiry.sales_rep if obj.quotation and obj.quotation.enquiry else None
         if rep:
             full = f"{rep.first_name or ''} {rep.last_name or ''}".strip()
             return full or rep.username
-        return None
-
-    def get_proposal_engineer_name(self, obj):
-        eng = obj.quotation.enquiry.proposal_engineer if obj.quotation and obj.quotation.enquiry else None
-        if eng:
-            full = f"{eng.first_name or ''} {eng.last_name or ''}".strip()
-            return full or eng.username
         return None
 
     def get_assigned_to_name(self, obj):
@@ -408,14 +393,6 @@ class OrderDetailSerializer(serializers.ModelSerializer):
     po_number = serializers.CharField(
         source='oa.quotation.po_number', read_only=True
     )
-    enquiry_order_type = serializers.CharField(
-        source='oa.quotation.enquiry.order_type', read_only=True, default=''
-    )
-    enquiry_division = serializers.CharField(
-        source='oa.quotation.enquiry.division', read_only=True, default=''
-    )
-    proposal_engineer_name = serializers.SerializerMethodField()
-    sales_rep_name = serializers.SerializerMethodField()
 
     # Commercial terms
     commercial_terms = serializers.SerializerMethodField()
@@ -434,29 +411,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             'transport_details',  # ← logistics pre-fill
             'customer_detail', 'enquiry_number', 'quotation_number',
             'po_number', 'commercial_terms',
-            'enquiry_order_type', 'enquiry_division',
-            'proposal_engineer_name', 'sales_rep_name',
         ]
-
-    def get_proposal_engineer_name(self, obj):
-        try:
-            eng = obj.oa.quotation.enquiry.proposal_engineer
-            if eng:
-                full = f"{eng.first_name or ''} {eng.last_name or ''}".strip()
-                return full or eng.username
-        except Exception:
-            pass
-        return None
-
-    def get_sales_rep_name(self, obj):
-        try:
-            rep = obj.oa.quotation.enquiry.sales_rep
-            if rep:
-                full = f"{rep.first_name or ''} {rep.last_name or ''}".strip()
-                return full or rep.username
-        except Exception:
-            pass
-        return None
 
     def get_commercial_terms(self, obj):
         if hasattr(obj, 'oa') and obj.oa:

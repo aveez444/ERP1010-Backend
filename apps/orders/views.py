@@ -25,33 +25,18 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
 
-        if self.action in ('list', 'retrieve'):
-            # Load the quotation → enquiry → customer chain, people, terms and lines up front
-            # (was ~10 queries per OA on the list)
-            queryset = queryset.select_related(
-                'quotation__enquiry__customer', 'quotation__enquiry__poc', 'quotation__enquiry__assigned_to',
-                'quotation__enquiry__created_by', 'quotation__enquiry__sales_rep',
-                'quotation__enquiry__regional_manager', 'quotation__enquiry__proposal_engineer',
-                'quotation__terms', 'commercial_terms',
-            ).prefetch_related(
-                'line_items', 'attachments',
-                'quotation__enquiry__customer__pocs', 'quotation__enquiry__customer__addresses',
-            )
-
         tenant_user = TenantUser.objects.filter(
             user=self.request.user,
             tenant=self.request.tenant
         ).first()
 
         if tenant_user and tenant_user.role == 'employee':
-            # No .distinct(): forward one-to-one/FK joins can't repeat a row (DISTINCT made the DB sort whole rows)
             queryset = queryset.filter(
                 Q(quotation__enquiry__assigned_to=self.request.user) |
                 Q(quotation__enquiry__created_by=self.request.user) |
                 Q(quotation__enquiry__sales_rep=self.request.user) |
-                Q(quotation__enquiry__regional_manager=self.request.user) |
-                Q(quotation__enquiry__proposal_engineer=self.request.user)
-            )
+                Q(quotation__enquiry__regional_manager=self.request.user)
+            ).distinct()
 
         oa_number = self.request.query_params.get("oa_number")
         if oa_number:
@@ -186,20 +171,16 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
         logger = logging.getLogger(__name__)
         logger.info(f"Creating OA for quotation {quotation.quotation_number}: po_date={po_date_str}, po_number={po_number}")
 
-        division_val = quotation.enquiry.division if (quotation.enquiry and quotation.enquiry.division) else "LQP"
-        order_type_val = quotation.enquiry.order_type if (quotation.enquiry and quotation.enquiry.order_type) else ""
-
         transport_details = {
             "order_number":          order_num,
             "order_book_number":     order_num,
             "order_type":            "std.mfg.comp",
-            "order_type_display":    order_type_val,
             "order_date":            po_date_str,  # PO date becomes order date
             "quote_date":            str(quotation.created_at.date()) if quotation.created_at else "",
             "customer_po_number":    po_number,
             "po_date":               po_date_str,  # 🔥 Store PO date explicitly
             "expected_delivery_date": "",
-            "division":              division_val,
+            "division":              "LQP",
             "project_type":          "",
             "mode_of_transport":     "By Road",
             "preferred_transporter": "Will be intimated later",
@@ -288,8 +269,7 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
 
 class OrderViewSet(ModelPermissionMixin, TenantModelViewSet):
 
-    # Newest first, with id as tie-breaker, so paging is stable (Order has no default ordering)
-    queryset = Order.objects.all().order_by('-created_at', '-id')
+    queryset = Order.objects.all()
     serializer_class = OrderSerializer
     permission_classes = [IsAuthenticated]
 
@@ -302,33 +282,18 @@ class OrderViewSet(ModelPermissionMixin, TenantModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
 
-        if self.action == 'list':
-            queryset = queryset.select_related('oa__quotation__enquiry__customer').prefetch_related(
-                'oa__quotation__enquiry__customer__pocs', 'oa__quotation__enquiry__customer__addresses',
-            )
-        elif self.action == 'retrieve':
-            queryset = queryset.select_related(
-                'oa__quotation__enquiry__customer', 'oa__quotation__enquiry__sales_rep',
-                'oa__quotation__enquiry__proposal_engineer', 'oa__quotation__terms', 'oa__commercial_terms',
-            ).prefetch_related(
-                'oa__line_items', 'oa__quotation__enquiry__customer__pocs',
-                'oa__quotation__enquiry__customer__addresses',
-            )
-
         tenant_user = TenantUser.objects.filter(
             user=self.request.user,
             tenant=self.request.tenant
         ).first()
 
         if tenant_user and tenant_user.role == 'employee':
-            # No .distinct(): forward one-to-one/FK joins can't repeat a row (DISTINCT made the DB sort whole rows)
             return queryset.filter(
                 Q(oa__quotation__enquiry__assigned_to=self.request.user) |
                 Q(oa__quotation__enquiry__created_by=self.request.user) |
                 Q(oa__quotation__enquiry__sales_rep=self.request.user) |
-                Q(oa__quotation__enquiry__regional_manager=self.request.user) |
-                Q(oa__quotation__enquiry__proposal_engineer=self.request.user)
-            )
+                Q(oa__quotation__enquiry__regional_manager=self.request.user)
+            ).distinct()
 
         return queryset
 
