@@ -26,7 +26,7 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
     ).all()
     serializer_class = QuotationSerializer
     permission_classes = [IsAuthenticated]
-    pagination_class = None
+    pagination_class = OptionalPagination
 
     def get_serializer_class(self):
         if self.action == 'list':

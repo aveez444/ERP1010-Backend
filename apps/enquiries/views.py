@@ -29,7 +29,7 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
     )
     serializer_class = EnquirySerializer
     permission_classes = [IsAuthenticated]
-    pagination_class = None
+    pagination_class = OptionalPagination
 
     def _get_tenant_user(self):
         if not hasattr(self, '_tenant_user'):
@@ -111,9 +111,7 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
             queryset = queryset.filter(created_by_id=int(p['created_by']))
 
         scope = p.get('scope')
-        if scope == 'regional':
-            queryset = queryset.filter(regional_manager=user)
-        elif scope == 'mine':
+        if scope in ('regional', 'mine'):
             queryset = queryset.filter(
                 Q(regional_manager=user) | Q(assigned_to=user) | Q(created_by=user) | Q(sales_rep=user)
             )
