@@ -65,6 +65,7 @@ class EnquiryRevisionSerializer(serializers.ModelSerializer):
     """Serializer for enquiry revisions"""
     created_by_name = serializers.SerializerMethodField()
     assigned_to_name = serializers.SerializerMethodField()
+    proposal_engineer_name = serializers.SerializerMethodField()
     customer_detail = CustomerReadSerializer(source='customer', read_only=True)
     poc_detail = CustomerPOCSerializer(source='poc', read_only=True)
     
@@ -74,7 +75,8 @@ class EnquiryRevisionSerializer(serializers.ModelSerializer):
             'id', 'enquiry_number', 'revision_number', 'revision_reason',
             'changed_fields', 'status', 'due_date', 'subject', 'product_name',
             'prospective_value', 'assigned_to_name', 'created_by_name', 'created_at','customer_detail', 
-            'poc', 'poc_detail', 'poc_name', 'poc_email', 'poc_phone', 'poc_designation'
+            'poc', 'poc_detail', 'poc_name', 'poc_email', 'poc_phone', 'poc_designation',
+            'division', 'order_type', 'proposal_engineer', 'proposal_engineer_name'
         ]
     
     def get_created_by_name(self, obj):
@@ -85,6 +87,11 @@ class EnquiryRevisionSerializer(serializers.ModelSerializer):
     def get_assigned_to_name(self, obj):
         if obj.assigned_to:
             return obj.assigned_to.get_full_name() or obj.assigned_to.username
+        return None
+
+    def get_proposal_engineer_name(self, obj):
+        if obj.proposal_engineer:
+            return obj.proposal_engineer.get_full_name() or obj.proposal_engineer.username
         return None
 
 
@@ -104,6 +111,7 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
     sales_rep_name = serializers.SerializerMethodField(read_only=True)
     assigned_to_name = serializers.SerializerMethodField(read_only=True)
     created_by_name = serializers.SerializerMethodField(read_only=True)
+    proposal_engineer_name = serializers.SerializerMethodField(read_only=True)
     
     # Write-only fields for revision and delay
     revision_reason_input = serializers.CharField(write_only=True, required=False, allow_blank=True)
@@ -141,6 +149,12 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
         if obj.created_by:
             full = f"{obj.created_by.first_name or ''} {obj.created_by.last_name or ''}".strip()
             return full or obj.created_by.username
+        return None
+
+    def get_proposal_engineer_name(self, obj):
+        if obj.proposal_engineer:
+            full = f"{obj.proposal_engineer.first_name or ''} {obj.proposal_engineer.last_name or ''}".strip()
+            return full or obj.proposal_engineer.username
         return None
     
     def get_revisions(self, obj):

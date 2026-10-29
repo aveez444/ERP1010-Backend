@@ -41,6 +41,21 @@ class Enquiry(TenantModelMixin):
         ('DIRECT', 'Direct'),
     ]
 
+    DIVISION_CHOICES = [
+        ('LQP', 'LQP'),
+        ('Engineering', 'Engineering'),
+        ('Manufacturing', 'Manufacturing'),
+        ('Services', 'Services'),
+        ('Trading', 'Trading'),
+    ]
+
+    ORDER_TYPE_CHOICES = [
+        ('SWAS Sampling Systems', 'SWAS Sampling Systems'),
+        ('Environmental', 'Environmental'),
+        ('Analytics', 'Analytics'),
+        ('Steam Engineering', 'Steam Engineering'),
+    ]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     enquiry_number = models.CharField(max_length=50, blank=True)
@@ -97,6 +112,21 @@ class Enquiry(TenantModelMixin):
         User, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='sales_rep_enquiries',
         help_text="Field / Site Sales Representative who gathered this lead or enquiry."
+    )
+
+    # -- Division and Order Type --
+    division = models.CharField(
+        max_length=50, choices=DIVISION_CHOICES, blank=True, default=''
+    )
+    order_type = models.CharField(
+        max_length=50, choices=ORDER_TYPE_CHOICES, blank=True, default=''
+    )
+
+    # -- Proposal Engineer --
+    proposal_engineer = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='proposal_enquiries',
+        help_text='Proposal Engineer assigned to the enquiry.'
     )
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='NEW')
