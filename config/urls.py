@@ -47,6 +47,7 @@ urlpatterns = [
     path('api/production/', include('apps.production.urls')),
     path('api/finance/', include('apps.finance.urls')),
     path('api/field-service/', include('apps.field_service.urls')),
+    path('api/hrms/', include('apps.hrms.urls')),
 ]
 
 urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
