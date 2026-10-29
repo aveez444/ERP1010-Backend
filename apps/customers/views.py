@@ -29,6 +29,14 @@ class CustomerViewSet(ModelPermissionMixin, TenantModelViewSet):
     
     permission_classes = [IsAuthenticated]
 
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        # Speed: the list returns every customer's contacts and addresses, so
+        # load them in two bulk queries instead of two per customer.
+        if self.action == "list":
+            queryset = queryset.prefetch_related("pocs", "addresses")
+        return queryset
+
     @action(detail=True, methods=['post'])
     def lock(self, request, pk=None):
         customer = self.get_object()

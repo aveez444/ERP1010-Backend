@@ -1,0 +1,35 @@
+{
+ "due_by": "2026-10-24",
+ "hold_mode": "WARN",
+ "parties": [
+  {
+   "account_number": "30001234567",
+   "bank_name": "State Bank of India",
+   "bank_problems": [],
+   "bills": [
+    {
+     "bill_date": "2026-09-28",
+     "bill_reference": "SKF/26-27/0118",
+     "bucket": "not_due",
+     "days_overdue": 0,
+     "due": "2026-11-12",
+     "due_date": "2026-11-12",
+     "in_draft_batch": 0.0,
+     "is_due": false,
+     "msme_due": "2026-11-12",
+     "msme_late": false,
+     "original": 232000.0,
+     "pending": 132000.0
+    }
+   ],
+   "due_total": 0.0,
+   "gst_hold": 0.0,
+   "ifsc": "SBIN0001234",
+   "is_msme": true,
+   "ledger_id": "d343b191-0598-4288-b8d7-6478e553d76f",
+   "name": "Shree Krishna Fabricators",
+   "on_account": -0.0,
+   "total": 132000.0
+  }
+ ]
+}

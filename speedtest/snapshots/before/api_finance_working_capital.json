@@ -1,0 +1,80 @@
+{
+ "actions": [
+  {
+   "detail": "Biggest: Shree Krishna Fabricators (\u20b975,000). Send reminders from Collections.",
+   "impact": 75000.0,
+   "kind": "collect",
+   "parties": [
+    "d343b191-0598-4288-b8d7-6478e553d76f"
+   ],
+   "path": "collections",
+   "priority": 1,
+   "title": "Collect 75,000 of overdue customer money"
+  },
+  {
+   "detail": "Customers take 78 days on average against 30-day terms. Collecting on terms frees this much cash for good.",
+   "impact": 396480.0,
+   "kind": "dso",
+   "priority": 2,
+   "title": "Bring collection time from 78 to 30 days"
+  },
+  {
+   "detail": "Deccan Petrochem Pvt Ltd, Karnataka Steels Ltd owe the most and have no limit. A limit stops the balance growing unnoticed.",
+   "impact": 0.0,
+   "kind": "limits",
+   "parties": [
+    "3a886707-2882-4e9e-a0a7-5542ab9841f0",
+    "07f9d854-b721-45bd-8119-98874d63ea46"
+   ],
+   "path": "collections",
+   "priority": 7,
+   "title": "Set credit limits for 2 big customer(s)"
+  }
+ ],
+ "ccc": 56,
+ "customer_terms": 30,
+ "daily_cogs": 2222.22,
+ "daily_purchases": 2622.22,
+ "daily_sales": 8260.0,
+ "dio": 0,
+ "dpo": 22,
+ "dso": 78,
+ "dso_trend": [
+  {
+   "date": "2026-05-31",
+   "dso": null,
+   "month": "May 26"
+  },
+  {
+   "date": "2026-06-30",
+   "dso": null,
+   "month": "Jun 26"
+  },
+  {
+   "date": "2026-07-31",
+   "dso": null,
+   "month": "Jul 26"
+  },
+  {
+   "date": "2026-08-31",
+   "dso": null,
+   "month": "Aug 26"
+  },
+  {
+   "date": "2026-09-30",
+   "dso": 90,
+   "month": "Sep 26"
+  },
+  {
+   "date": "2026-10-17",
+   "dso": 78,
+   "month": "Today"
+  }
+ ],
+ "payable": 57000.0,
+ "receivable": 643400.0,
+ "stock": 0.0,
+ "supplier_terms": 45,
+ "total_impact": 396480.0,
+ "working_capital": 586400.0
+}

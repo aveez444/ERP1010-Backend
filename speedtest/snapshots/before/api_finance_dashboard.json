@@ -1,0 +1,2049 @@
+{
+ "activity": [
+  {
+   "action": "UPDATE",
+   "at": "2026-10-08T07:29:35.007896Z",
+   "details": {
+    "fields": [
+     "state",
+     "address",
+     "pincode"
+    ],
+    "source": "ERP"
+   },
+   "entity_id": "cea9ea2e-f462-43e5-8b31-2dccdff1da79",
+   "entity_type": "Ledger",
+   "id": "c6d1fcfd-61d1-4d3f-bf6c-3af68d23757a",
+   "label": "Shoddy Supplies",
+   "user": "System"
+  },
+  {
+   "action": "CREATE",
+   "at": "2026-10-08T07:29:34.989980Z",
+   "details": {
+    "erp_code": "VND00010",
+    "source": "ERP"
+   },
+   "entity_id": "cea9ea2e-f462-43e5-8b31-2dccdff1da79",
+   "entity_type": "Ledger",
+   "id": "aa8012ff-d892-4a89-8a07-b2121f1ffdbe",
+   "label": "Shoddy Supplies",
+   "user": "System"
+  },
+  {
+   "action": "UPDATE",
+   "at": "2026-10-08T07:29:34.966226Z",
+   "details": {
+    "fields": [
+     "state",
+     "address",
+     "pincode"
+    ],
+    "source": "ERP"
+   },
+   "entity_id": "f85c7367-f0a4-460f-bc1b-c63ac756b24d",
+   "entity_type": "Ledger",
+   "id": "4508ee7d-9d88-4192-aa02-379974783df8",
+   "label": "Old Line Traders",
+   "user": "System"
+  },
+  {
+   "action": "CREATE",
+   "at": "2026-10-08T07:29:34.948255Z",
+   "details": {
+    "erp_code": "VND00009",
+    "source": "ERP"
+   },
+   "entity_id": "f85c7367-f0a4-460f-bc1b-c63ac756b24d",
+   "entity_type": "Ledger",
+   "id": "d5fd4d9c-3308-4e92-a334-c80e28f09467",
+   "label": "Old Line Traders",
+   "user": "System"
+  },
+  {
+   "action": "UPDATE",
+   "at": "2026-10-08T07:29:34.926112Z",
+   "details": {
+    "fields": [
+     "state",
+     "address",
+     "pincode"
+    ],
+    "source": "ERP"
+   },
+   "entity_id": "61bc4462-4532-4fc5-9a76-efbf56edbae5",
+   "entity_type": "Ledger",
+   "id": "fb4f52d3-ad6f-4bbe-932c-bc3ca86af44a",
+   "label": "Apex IT Services",
+   "user": "System"
+  },
+  {
+   "action": "CREATE",
+   "at": "2026-10-08T07:29:34.900853Z",
+   "details": {
+    "erp_code": "VND00008",
+    "source": "ERP"
+   },
+   "entity_id": "61bc4462-4532-4fc5-9a76-efbf56edbae5",
+   "entity_type": "Ledger",
+   "id": "980ce61d-daf6-4a0c-bfe8-20990996f55f",
+   "label": "Apex IT Services",
+   "user": "System"
+  },
+  {
+   "action": "UPDATE",
+   "at": "2026-10-08T07:29:34.867195Z",
+   "details": {
+    "fields": [
+     "state",
+     "address",
+     "pincode"
+    ],
+    "source": "ERP"
+   },
+   "entity_id": "03893d23-f9bd-4698-840a-cdc07de99b30",
+   "entity_type": "Ledger",
+   "id": "54e87b37-6d5e-434b-bb2f-cde0e832f364",
+   "label": "SwiftMove Logistics",
+   "user": "System"
+  },
+  {
+   "action": "CREATE",
+   "at": "2026-10-08T07:29:34.840415Z",
+   "details": {
+    "erp_code": "VND00007",
+    "source": "ERP"
+   },
+   "entity_id": "03893d23-f9bd-4698-840a-cdc07de99b30",
+   "entity_type": "Ledger",
+   "id": "1c334a72-2ddf-46da-b687-3a59f4682baa",
+   "label": "SwiftMove Logistics",
+   "user": "System"
+  },
+  {
+   "action": "UPDATE",
+   "at": "2026-10-08T07:29:34.808204Z",
+   "details": {
+    "fields": [
+     "state",
+     "address",
+     "pincode"
+    ],
+    "source": "ERP"
+   },
+   "entity_id": "05303b87-90a6-4a3d-99ed-a7a56155b0c8",
+   "entity_type": "Ledger",
+   "id": "a0bc1e56-1863-4dfe-a915-0a8639b25adf",
+   "label": "Precision Seals Co",
+   "user": "System"
+  },
+  {
+   "action": "CREATE",
+   "at": "2026-10-08T07:29:34.786745Z",
+   "details": {
+    "erp_code": "VND00006",
+    "source": "ERP"
+   },
+   "entity_id": "05303b87-90a6-4a3d-99ed-a7a56155b0c8",
+   "entity_type": "Ledger",
+   "id": "658adb9e-14b3-47ef-bf7f-979d1e07085a",
+   "label": "Precision Seals Co",
+   "user": "System"
+  },
+  {
+   "action": "UPDATE",
+   "at": "2026-10-08T07:29:34.760993Z",
+   "details": {
+    "fields": [
+     "state",
+     "address",
+     "pincode"
+    ],
+    "source": "ERP"
+   },
+   "entity_id": "30600afa-ae9b-4646-a0c7-77d4864f44fc",
+   "entity_type": "Ledger",
+   "id": "111b1138-7646-40c6-b985-c5b4d396749d",
+   "label": "Steel Mart India",
+   "user": "System"
+  },
+  {
+   "action": "CREATE",
+   "at": "2026-10-08T07:29:34.741696Z",
+   "details": {
+    "erp_code": "VND00005",
+    "source": "ERP"
+   },
+   "entity_id": "30600afa-ae9b-4646-a0c7-77d4864f44fc",
+   "entity_type": "Ledger",
+   "id": "6c9c5948-48e9-4668-848f-51f340b31a07",
+   "label": "Steel Mart India",
+   "user": "System"
+  }
+ ],
+ "ageing": {
+  "payable": {
+   "summary": {
+    "d0_30": 100000.0,
+    "d31_60": 0.0,
+    "d61_90": 0.0,
+    "d90_plus": 0.0,
+    "not_due": 132000.0,
+    "total": 232000.0
+   },
+   "top": [
+    {
+     "ledger_id": "d343b191-0598-4288-b8d7-6478e553d76f",
+     "name": "Shree Krishna Fabricators",
+     "oldest_days": 0,
+     "overdue": 0.0,
+     "total": 132000.0
+    },
+    {
+     "ledger_id": "3a886707-2882-4e9e-a0a7-5542ab9841f0",
+     "name": "Deccan Petrochem Pvt Ltd",
+     "oldest_days": 13,
+     "overdue": 100000.0,
+     "total": 100000.0
+    }
+   ]
+  },
+  "receivable": {
+   "summary": {
+    "d0_30": 75000.0,
+    "d31_60": 0.0,
+    "d61_90": 0.0,
+    "d90_plus": 0.0,
+    "not_due": 743400.0,
+    "total": 818400.0
+   },
+   "top": [
+    {
+     "ledger_id": "3a886707-2882-4e9e-a0a7-5542ab9841f0",
+     "name": "Deccan Petrochem Pvt Ltd",
+     "oldest_days": 0,
+     "overdue": 0.0,
+     "total": 507400.0
+    },
+    {
+     "ledger_id": "07f9d854-b721-45bd-8119-98874d63ea46",
+     "name": "Karnataka Steels Ltd",
+     "oldest_days": 0,
+     "overdue": 0.0,
+     "total": 236000.0
+    },
+    {
+     "ledger_id": "d343b191-0598-4288-b8d7-6478e553d76f",
+     "name": "Shree Krishna Fabricators",
+     "oldest_days": 10,
+     "overdue": 75000.0,
+     "total": 75000.0
+    }
+   ]
+  }
+ },
+ "banks": [
+  {
+   "account_number": "",
+   "id": "cf68c042-14bb-4004-9dd2-65faf3519697",
+   "last_statement_date": null,
+   "name": "HDFC Bank \u2014 Current A/c",
+   "reconciled_upto": null,
+   "uncleared_entries": 5,
+   "unmatched_lines": 0
+  }
+ ],
+ "briefing": [
+  {
+   "text": "Guardian flagged 1 serious item(s) \u2014 first: 2 suppliers share one bank account.",
+   "tone": "bad",
+   "topic": "guardian"
+  },
+  {
+   "text": "\u20b975,000 of customer money is overdue; the largest balance is Deccan Petrochem Pvt Ltd at \u20b95.07 L.",
+   "tone": "warn",
+   "topic": "receivables"
+  },
+  {
+   "text": "100.0% of sales come from just three customers; Deccan Petrochem Pvt Ltd alone is 68.3%.",
+   "tone": "warn",
+   "topic": "concentration"
+  },
+  {
+   "text": "6 finished month(s) still open to back-dated changes. Lock them in Finance Settings so nobody can back-date entries.",
+   "tone": "warn",
+   "topic": "health"
+  },
+  {
+   "text": "GSTR-3B & GST payment \u2014 Sep 2026 (\u20b941,400) is due in 3 day(s).",
+   "tone": "warn",
+   "topic": "compliance"
+  },
+  {
+   "text": "Purchase Account is 100.0% of all spending this year (\u20b92.00 L).",
+   "tone": "info",
+   "topic": "profit"
+  },
+  {
+   "text": "Profit this year is \u20b94.30 L \u2014 a 68.3% net margin.",
+   "tone": "good",
+   "topic": "profit"
+  },
+  {
+   "text": "Cash stays positive for the next 13 weeks; forecast low is \u20b923.89 L.",
+   "tone": "good",
+   "topic": "forecast"
+  }
+ ],
+ "budget": null,
+ "cash_bank": [
+  {
+   "balance": 2425000.0,
+   "id": "cf68c042-14bb-4004-9dd2-65faf3519697",
+   "kind": "BANK",
+   "name": "HDFC Bank \u2014 Current A/c"
+  },
+  {
+   "balance": 0.0,
+   "id": "b5fd92f0-5acd-414f-9b5d-0f68d97988f8",
+   "kind": "CASH",
+   "name": "Cash"
+  },
+  {
+   "balance": 0.0,
+   "id": "51ea12cd-9da2-4d09-9809-3f4e73c2fe4e",
+   "kind": "CASH",
+   "name": "Petty Cash"
+  }
+ ],
+ "cash_series": [
+  {
+   "balance": 0.0,
+   "date": "2026-07-20"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-07-21"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-07-22"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-07-23"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-07-24"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-07-25"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-07-26"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-07-27"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-07-28"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-07-29"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-07-30"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-07-31"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-01"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-02"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-03"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-04"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-05"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-06"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-07"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-08"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-09"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-10"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-11"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-12"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-13"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-14"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-15"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-16"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-17"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-18"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-19"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-20"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-21"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-22"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-23"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-24"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-25"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-26"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-27"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-28"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-29"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-30"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-08-31"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-01"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-02"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-03"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-04"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-05"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-06"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-07"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-08"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-09"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-10"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-11"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-12"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-13"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-14"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-15"
+  },
+  {
+   "balance": 0.0,
+   "date": "2026-09-16"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-17"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-18"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-19"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-20"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-21"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-22"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-23"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-24"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-25"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-26"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-27"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-28"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-29"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-09-30"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-10-01"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-10-02"
+  },
+  {
+   "balance": 2400000.0,
+   "date": "2026-10-03"
+  },
+  {
+   "balance": 2500000.0,
+   "date": "2026-10-04"
+  },
+  {
+   "balance": 2500000.0,
+   "date": "2026-10-05"
+  },
+  {
+   "balance": 2500000.0,
+   "date": "2026-10-06"
+  },
+  {
+   "balance": 2425000.0,
+   "date": "2026-10-07"
+  },
+  {
+   "balance": 2425000.0,
+   "date": "2026-10-08"
+  },
+  {
+   "balance": 2425000.0,
+   "date": "2026-10-09"
+  },
+  {
+   "balance": 2425000.0,
+   "date": "2026-10-10"
+  },
+  {
+   "balance": 2425000.0,
+   "date": "2026-10-11"
+  },
+  {
+   "balance": 2425000.0,
+   "date": "2026-10-12"
+  },
+  {
+   "balance": 2425000.0,
+   "date": "2026-10-13"
+  },
+  {
+   "balance": 2425000.0,
+   "date": "2026-10-14"
+  },
+  {
+   "balance": 2425000.0,
+   "date": "2026-10-15"
+  },
+  {
+   "balance": 2425000.0,
+   "date": "2026-10-16"
+  },
+  {
+   "balance": 2425000.0,
+   "date": "2026-10-17"
+  }
+ ],
+ "company_state": "Maharashtra",
+ "comparisons": {
+  "cash_30d_ago": 2400000.0,
+  "expense_change": null,
+  "income_change": null,
+  "mtd_expense": 0.0,
+  "mtd_income": 200000.0,
+  "mtd_profit": 200000.0,
+  "payable_30d_ago": 0.0,
+  "prev_mtd_expense": 0.0,
+  "prev_mtd_income": 0.0,
+  "receivable_30d_ago": 100000.0
+ },
+ "compliance": [
+  {
+   "amount": 41400.0,
+   "category": "GST",
+   "date": "2026-10-20",
+   "days_left": 3,
+   "form": "GSTR-3B",
+   "note": "Output \u20b977,400 \u2212 input credit \u20b936,000",
+   "title": "GSTR-3B & GST payment \u2014 Sep 2026"
+  },
+  {
+   "amount": null,
+   "category": "TDS",
+   "date": "2026-10-31",
+   "days_left": 14,
+   "form": "24Q / 26Q",
+   "note": "Quarterly TDS statement",
+   "title": "TDS return \u2014 Q2"
+  },
+  {
+   "amount": 0.0,
+   "category": "TDS",
+   "date": "2026-11-07",
+   "days_left": 21,
+   "form": "Challan 281",
+   "note": "TDS deducted during the month",
+   "title": "TDS deposit \u2014 Oct 2026"
+  },
+  {
+   "amount": 36000.0,
+   "category": "GST",
+   "date": "2026-11-11",
+   "days_left": 25,
+   "form": "GSTR-1",
+   "note": "Sales return \u2014 output GST shown in the books",
+   "title": "GSTR-1 \u2014 Oct 2026"
+  },
+  {
+   "amount": 36000.0,
+   "category": "GST",
+   "date": "2026-11-20",
+   "days_left": 34,
+   "form": "GSTR-3B",
+   "note": "Output \u20b936,000 \u2212 input credit \u20b90",
+   "title": "GSTR-3B & GST payment \u2014 Oct 2026"
+  },
+  {
+   "amount": 0.0,
+   "category": "TDS",
+   "date": "2026-12-07",
+   "days_left": 51,
+   "form": "Challan 281",
+   "note": "TDS deducted during the month",
+   "title": "TDS deposit \u2014 Nov 2026"
+  },
+  {
+   "amount": 0.0,
+   "category": "GST",
+   "date": "2026-12-11",
+   "days_left": 55,
+   "form": "GSTR-1",
+   "note": "Sales return \u2014 output GST shown in the books",
+   "title": "GSTR-1 \u2014 Nov 2026"
+  },
+  {
+   "amount": null,
+   "category": "Income tax",
+   "date": "2026-12-15",
+   "days_left": 59,
+   "form": "Challan 280",
+   "note": "Cumulative 75% of the year's estimated tax",
+   "title": "Advance tax \u2014 75% instalment"
+  }
+ ],
+ "concentration": {
+  "customers": 2,
+  "top": [
+   {
+    "amount": 507400.0,
+    "ledger_id": "3a886707-2882-4e9e-a0a7-5542ab9841f0",
+    "name": "Deccan Petrochem Pvt Ltd",
+    "share": 68.3
+   },
+   {
+    "amount": 236000.0,
+    "ledger_id": "07f9d854-b721-45bd-8119-98874d63ea46",
+    "name": "Karnataka Steels Ltd",
+    "share": 31.7
+   }
+  ],
+  "top3_share": 100.0,
+  "total_sales": 743400.0
+ },
+ "drafts": 0,
+ "expense": 200000.0,
+ "expense_mix": [
+  {
+   "amount": 200000.0,
+   "id": "2f630b95-4cc4-420a-9e3f-051ca9585cf9",
+   "name": "Purchase Account",
+   "share": 100.0
+  }
+ ],
+ "financial_year": "2026-27",
+ "forecast": {
+  "ending": 2962980.0,
+  "lowest": 2388750.0,
+  "lowest_week": {
+   "bills_out": 100000.0,
+   "closing": 2388750.0,
+   "inflow": 63750.0,
+   "label": "12 Oct",
+   "outflow": 100000.0,
+   "overdue_in": 63750.0,
+   "overdue_out": 100000.0,
+   "recurring": 0.0,
+   "week": 1,
+   "week_start": "2026-10-12"
+  },
+  "opening": 2425000.0,
+  "shortfall": false,
+  "total_in": 769980.0,
+  "total_out": 232000.0,
+  "weekly_recurring": 0.0,
+  "weeks": [
+   {
+    "bills_out": 100000.0,
+    "closing": 2388750.0,
+    "inflow": 63750.0,
+    "label": "12 Oct",
+    "outflow": 100000.0,
+    "overdue_in": 63750.0,
+    "overdue_out": 100000.0,
+    "recurring": 0.0,
+    "week": 1,
+    "week_start": "2026-10-12"
+   },
+   {
+    "bills_out": 0.0,
+    "closing": 2870780.0,
+    "inflow": 482030.0,
+    "label": "19 Oct",
+    "outflow": 0.0,
+    "overdue_in": 0.0,
+    "overdue_out": 0.0,
+    "recurring": 0.0,
+    "week": 2,
+    "week_start": "2026-10-19"
+   },
+   {
+    "bills_out": 0.0,
+    "closing": 3094980.0,
+    "inflow": 224200.0,
+    "label": "26 Oct",
+    "outflow": 0.0,
+    "overdue_in": 0.0,
+    "overdue_out": 0.0,
+    "recurring": 0.0,
+    "week": 3,
+    "week_start": "2026-10-26"
+   },
+   {
+    "bills_out": 0.0,
+    "closing": 3094980.0,
+    "inflow": 0.0,
+    "label": "02 Nov",
+    "outflow": 0.0,
+    "overdue_in": 0.0,
+    "overdue_out": 0.0,
+    "recurring": 0.0,
+    "week": 4,
+    "week_start": "2026-11-02"
+   },
+   {
+    "bills_out": 132000.0,
+    "closing": 2962980.0,
+    "inflow": 0.0,
+    "label": "09 Nov",
+    "outflow": 132000.0,
+    "overdue_in": 0.0,
+    "overdue_out": 0.0,
+    "recurring": 0.0,
+    "week": 5,
+    "week_start": "2026-11-09"
+   },
+   {
+    "bills_out": 0.0,
+    "closing": 2962980.0,
+    "inflow": 0.0,
+    "label": "16 Nov",
+    "outflow": 0.0,
+    "overdue_in": 0.0,
+    "overdue_out": 0.0,
+    "recurring": 0.0,
+    "week": 6,
+    "week_start": "2026-11-16"
+   },
+   {
+    "bills_out": 0.0,
+    "closing": 2962980.0,
+    "inflow": 0.0,
+    "label": "23 Nov",
+    "outflow": 0.0,
+    "overdue_in": 0.0,
+    "overdue_out": 0.0,
+    "recurring": 0.0,
+    "week": 7,
+    "week_start": "2026-11-23"
+   },
+   {
+    "bills_out": 0.0,
+    "closing": 2962980.0,
+    "inflow": 0.0,
+    "label": "30 Nov",
+    "outflow": 0.0,
+    "overdue_in": 0.0,
+    "overdue_out": 0.0,
+    "recurring": 0.0,
+    "week": 8,
+    "week_start": "2026-11-30"
+   },
+   {
+    "bills_out": 0.0,
+    "closing": 2962980.0,
+    "inflow": 0.0,
+    "label": "07 Dec",
+    "outflow": 0.0,
+    "overdue_in": 0.0,
+    "overdue_out": 0.0,
+    "recurring": 0.0,
+    "week": 9,
+    "week_start": "2026-12-07"
+   },
+   {
+    "bills_out": 0.0,
+    "closing": 2962980.0,
+    "inflow": 0.0,
+    "label": "14 Dec",
+    "outflow": 0.0,
+    "overdue_in": 0.0,
+    "overdue_out": 0.0,
+    "recurring": 0.0,
+    "week": 10,
+    "week_start": "2026-12-14"
+   },
+   {
+    "bills_out": 0.0,
+    "closing": 2962980.0,
+    "inflow": 0.0,
+    "label": "21 Dec",
+    "outflow": 0.0,
+    "overdue_in": 0.0,
+    "overdue_out": 0.0,
+    "recurring": 0.0,
+    "week": 11,
+    "week_start": "2026-12-21"
+   },
+   {
+    "bills_out": 0.0,
+    "closing": 2962980.0,
+    "inflow": 0.0,
+    "label": "28 Dec",
+    "outflow": 0.0,
+    "overdue_in": 0.0,
+    "overdue_out": 0.0,
+    "recurring": 0.0,
+    "week": 12,
+    "week_start": "2026-12-28"
+   },
+   {
+    "bills_out": 0.0,
+    "closing": 2962980.0,
+    "inflow": 0.0,
+    "label": "04 Jan",
+    "outflow": 0.0,
+    "overdue_in": 0.0,
+    "overdue_out": 0.0,
+    "recurring": 0.0,
+    "week": 13,
+    "week_start": "2027-01-04"
+   }
+  ]
+ },
+ "fy_start": "2026-04-01",
+ "guardian": {
+  "benford": {
+   "digits": [
+    {
+     "actual": 25.0,
+     "digit": 1,
+     "expected": 30.1
+    },
+    {
+     "actual": 50.0,
+     "digit": 2,
+     "expected": 17.6
+    },
+    {
+     "actual": 0.0,
+     "digit": 3,
+     "expected": 12.5
+    },
+    {
+     "actual": 0.0,
+     "digit": 4,
+     "expected": 9.7
+    },
+    {
+     "actual": 25.0,
+     "digit": 5,
+     "expected": 7.9
+    },
+    {
+     "actual": 0.0,
+     "digit": 6,
+     "expected": 6.7
+    },
+    {
+     "actual": 0.0,
+     "digit": 7,
+     "expected": 5.8
+    },
+    {
+     "actual": 0.0,
+     "digit": 8,
+     "expected": 5.1
+    },
+    {
+     "actual": 0.0,
+     "digit": 9,
+     "expected": 4.6
+    }
+   ],
+   "mad": 0.1099,
+   "reliable": false,
+   "sample": 8,
+   "verdict": "nonconforming"
+  },
+  "counts": {
+   "critical": 1,
+   "info": 1,
+   "serious": 0,
+   "warning": 2
+  },
+  "findings": [
+   {
+    "detail": "Pune Castings LLP, Shree Krishna Fabricators have the same bank account (30001234567). Merge duplicates \u2014 two supplier masters with one bank account is a classic way to divert payments.",
+    "key": "duplicate_master:61e60409-d8c4-4790-8207-b94b74c8a9a8",
+    "kind": "duplicate_master",
+    "ledger_id": "61e60409-d8c4-4790-8207-b94b74c8a9a8",
+    "open": true,
+    "review": null,
+    "severity": "critical",
+    "title": "2 suppliers share one bank account",
+    "voucher_id": null,
+    "voucher_number": null
+   },
+   {
+    "detail": "Deccan Petrochem Pvt Ltd, Karnataka Steels Ltd have the same phone number (9800000000). Merge duplicates \u2014 two supplier masters with one bank account is a classic way to divert payments.",
+    "key": "duplicate_master:3a886707-2882-4e9e-a0a7-5542ab9841f0",
+    "kind": "duplicate_master",
+    "ledger_id": "3a886707-2882-4e9e-a0a7-5542ab9841f0",
+    "open": true,
+    "review": null,
+    "severity": "warning",
+    "title": "2 customers share one phone number",
+    "voucher_id": null,
+    "voucher_number": null
+   },
+   {
+    "detail": "Check-digit or format fails for Deccan Petrochem Pvt Ltd (27AAACD1234F1Z5), Karnataka Steels Ltd (29AAACK1111L1Z9), Pune Castings LLP (27AAKFP5555Q1Z1), Shree Krishna Fabricators (24AAACS9999K1Z2). Invoices to a wrong GSTIN lose the customer their credit.",
+    "key": "invalid_id:3a886707-2882-4e9e-a0a7-5542ab9841f0",
+    "kind": "invalid_id",
+    "ledger_id": "3a886707-2882-4e9e-a0a7-5542ab9841f0",
+    "open": true,
+    "review": null,
+    "severity": "warning",
+    "title": "4 parties with an invalid GSTIN or PAN",
+    "voucher_id": null,
+    "voucher_number": null
+   },
+   {
+    "detail": "Payments like PMT/26-27/00002 (\u20b9100,000) \u2014 make sure each has a bill or agreement behind it.",
+    "key": "round_sum:8d0c24c8-93e3-40af-8d5b-fd947eef8c7e",
+    "kind": "round_sum",
+    "ledger_id": null,
+    "open": true,
+    "review": null,
+    "severity": "info",
+    "title": "1 large round-sum payment",
+    "voucher_id": "8d0c24c8-93e3-40af-8d5b-fd947eef8c7e",
+    "voucher_number": "PMT/26-27/00002"
+   },
+   {
+    "detail": "Worth a glance \u2014 RCT/26-27/00002.",
+    "key": "sunday:7aa0aeea-457a-4a79-84fe-cf1425a634f8",
+    "kind": "sunday",
+    "ledger_id": null,
+    "open": false,
+    "review": {
+     "at": "2026-10-08T06:11:07.372676Z",
+     "by": "Demo Manager",
+     "label": "Checked \u2014 it is fine",
+     "note": "",
+     "status": "OK"
+    },
+    "severity": "info",
+    "title": "1 voucher dated on a Sunday",
+    "voucher_id": "7aa0aeea-457a-4a79-84fe-cf1425a634f8",
+    "voucher_number": "RCT/26-27/00002"
+   }
+  ],
+  "reviewed": 1,
+  "scanned": 8
+ },
+ "health": {
+  "checks": [
+   {
+    "detail": "Debits equal credits.",
+    "key": "tb",
+    "label": "Trial balance tallies",
+    "ok": true,
+    "score": 15,
+    "weight": 15
+   },
+   {
+    "detail": "Nothing parked in Suspense.",
+    "key": "suspense",
+    "label": "Suspense account is clear",
+    "ok": true,
+    "score": 10,
+    "weight": 10
+   },
+   {
+    "detail": "Approval queue is empty.",
+    "key": "approvals",
+    "label": "No vouchers waiting for approval",
+    "ok": true,
+    "score": 10,
+    "weight": 10
+   },
+   {
+    "detail": "All drafts are recent.",
+    "key": "drafts",
+    "label": "No stale drafts (older than 7 days)",
+    "ok": true,
+    "score": 5,
+    "weight": 5
+   },
+   {
+    "detail": "6 finished month(s) still open to back-dated changes.",
+    "key": "periods",
+    "label": "Past months are locked",
+    "ok": false,
+    "score": 0,
+    "weight": 15
+   },
+   {
+    "detail": "3 of 3 active parties have a GSTIN or PAN.",
+    "key": "kyc",
+    "label": "Active parties have GSTIN / PAN",
+    "ok": true,
+    "score": 10,
+    "weight": 10
+   },
+   {
+    "detail": "0% of receivables are more than 90 days overdue.",
+    "key": "ageing",
+    "label": "Less than 10% of receivables over 90 days",
+    "ok": true,
+    "score": 15,
+    "weight": 15
+   },
+   {
+    "detail": "1 serious finding(s) to review.",
+    "key": "guardian",
+    "label": "No critical or serious Guardian findings",
+    "ok": false,
+    "score": 0,
+    "weight": 10
+   },
+   {
+    "detail": "HDFC Bank \u2014 Current A/c not reconciled recently \u2014 import the statement.",
+    "key": "bank",
+    "label": "Bank accounts reconciled in the last 45 days",
+    "ok": false,
+    "score": 0,
+    "weight": 10
+   }
+  ],
+  "grade": "Needs attention",
+  "score": 65
+ },
+ "heatmap": {
+  "days": [
+   {
+    "count": 0,
+    "date": "2026-06-22"
+   },
+   {
+    "count": 0,
+    "date": "2026-06-23"
+   },
+   {
+    "count": 0,
+    "date": "2026-06-24"
+   },
+   {
+    "count": 0,
+    "date": "2026-06-25"
+   },
+   {
+    "count": 0,
+    "date": "2026-06-26"
+   },
+   {
+    "count": 0,
+    "date": "2026-06-27"
+   },
+   {
+    "count": 0,
+    "date": "2026-06-28"
+   },
+   {
+    "count": 0,
+    "date": "2026-06-29"
+   },
+   {
+    "count": 0,
+    "date": "2026-06-30"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-01"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-02"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-03"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-04"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-05"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-06"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-07"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-08"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-09"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-10"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-11"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-12"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-13"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-14"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-15"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-16"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-17"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-18"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-19"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-20"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-21"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-22"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-23"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-24"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-25"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-26"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-27"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-28"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-29"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-30"
+   },
+   {
+    "count": 0,
+    "date": "2026-07-31"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-01"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-02"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-03"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-04"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-05"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-06"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-07"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-08"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-09"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-10"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-11"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-12"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-13"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-14"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-15"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-16"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-17"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-18"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-19"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-20"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-21"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-22"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-23"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-24"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-25"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-26"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-27"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-28"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-29"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-30"
+   },
+   {
+    "count": 0,
+    "date": "2026-08-31"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-01"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-02"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-03"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-04"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-05"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-06"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-07"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-08"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-09"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-10"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-11"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-12"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-13"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-14"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-15"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-16"
+   },
+   {
+    "count": 2,
+    "date": "2026-09-17"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-18"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-19"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-20"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-21"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-22"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-23"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-24"
+   },
+   {
+    "count": 1,
+    "date": "2026-09-25"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-26"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-27"
+   },
+   {
+    "count": 1,
+    "date": "2026-09-28"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-29"
+   },
+   {
+    "count": 0,
+    "date": "2026-09-30"
+   },
+   {
+    "count": 1,
+    "date": "2026-10-01"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-02"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-03"
+   },
+   {
+    "count": 1,
+    "date": "2026-10-04"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-05"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-06"
+   },
+   {
+    "count": 2,
+    "date": "2026-10-07"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-08"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-09"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-10"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-11"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-12"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-13"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-14"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-15"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-16"
+   },
+   {
+    "count": 0,
+    "date": "2026-10-17"
+   }
+  ],
+  "start": "2026-06-22"
+ },
+ "income": 630000.0,
+ "income_mix": [
+  {
+   "amount": 630000.0,
+   "id": "2df231bd-d795-47b4-b9c5-1099bd0e8bc5",
+   "name": "Sales Account",
+   "share": 100.0
+  }
+ ],
+ "is_initialized": true,
+ "monthly_trend": [
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "month": "May 26"
+  },
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "month": "Jun 26"
+  },
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "month": "Jul 26"
+  },
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "month": "Aug 26"
+  },
+  {
+   "expense": 200000.0,
+   "income": 430000.0,
+   "month": "Sep 26"
+  },
+  {
+   "expense": 0.0,
+   "income": 200000.0,
+   "month": "Oct 26"
+  }
+ ],
+ "monthly_trend_12": [
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "key": "2025-11",
+   "month": "Nov 25",
+   "profit": 0.0
+  },
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "key": "2025-12",
+   "month": "Dec 25",
+   "profit": 0.0
+  },
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "key": "2026-01",
+   "month": "Jan 26",
+   "profit": 0.0
+  },
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "key": "2026-02",
+   "month": "Feb 26",
+   "profit": 0.0
+  },
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "key": "2026-03",
+   "month": "Mar 26",
+   "profit": 0.0
+  },
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "key": "2026-04",
+   "month": "Apr 26",
+   "profit": 0.0
+  },
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "key": "2026-05",
+   "month": "May 26",
+   "profit": 0.0
+  },
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "key": "2026-06",
+   "month": "Jun 26",
+   "profit": 0.0
+  },
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "key": "2026-07",
+   "month": "Jul 26",
+   "profit": 0.0
+  },
+  {
+   "expense": 0.0,
+   "income": 0.0,
+   "key": "2026-08",
+   "month": "Aug 26",
+   "profit": 0.0
+  },
+  {
+   "expense": 200000.0,
+   "income": 430000.0,
+   "key": "2026-09",
+   "month": "Sep 26",
+   "profit": 230000.0
+  },
+  {
+   "expense": 0.0,
+   "income": 200000.0,
+   "key": "2026-10",
+   "month": "Oct 26",
+   "profit": 200000.0
+  }
+ ],
+ "net_profit": 430000.0,
+ "payable": 57000.0,
+ "pending_approvals": 0,
+ "pipeline": {
+  "by_status": {
+   "CANCELLED": 0,
+   "DRAFT": 0,
+   "PENDING_APPROVAL": 0,
+   "POSTED": 8,
+   "REJECTED": 0
+  },
+  "cancelled_this_month": 0,
+  "oldest_pending_days": null,
+  "this_month": [
+   {
+    "amount": 236000.0,
+    "count": 1,
+    "voucher_type": "SALES"
+   },
+   {
+    "amount": 100000.0,
+    "count": 1,
+    "voucher_type": "RECEIPT"
+   },
+   {
+    "amount": 75000.0,
+    "count": 2,
+    "voucher_type": "PAYMENT"
+   }
+  ]
+ },
+ "posted_this_month": 4,
+ "ratios": {
+  "avg_monthly_net": 800000.0,
+  "avg_monthly_outflow": 33333.33,
+  "cash_in_mtd": 100000.0,
+  "cash_out_mtd": 75000.0,
+  "current_assets": 3068400.0,
+  "current_liabilities": 138400.0,
+  "current_ratio": 22.17,
+  "dpo": 57,
+  "dso": 204,
+  "gross_margin": 68.3,
+  "gross_profit": 430000.0,
+  "net_margin": 68.3,
+  "quick_ratio": 22.17,
+  "runway_months": null,
+  "trading_income": 630000.0,
+  "working_capital": 2930000.0
+ },
+ "receivable": 643400.0,
+ "recent_vouchers": [
+  {
+   "amount": 25000.0,
+   "id": "4f3d09d1-d3c5-4542-a73f-2f9a79fc592e",
+   "narration": "Advance against PO PO00001 to Shree Krishna Fabricators (PO value \u20b94,72,000.00)",
+   "party": "Shree Krishna Fabricators",
+   "status": "POSTED",
+   "voucher_date": "2026-10-07",
+   "voucher_number": "PMT/26-27/00003",
+   "voucher_type": "PAYMENT"
+  },
+  {
+   "amount": 100000.0,
+   "id": "8d0c24c8-93e3-40af-8d5b-fd947eef8c7e",
+   "narration": "Part payment of SKF/26-27/0118",
+   "party": "Shree Krishna Fabricators",
+   "status": "POSTED",
+   "voucher_date": "2026-09-17",
+   "voucher_number": "PMT/26-27/00002",
+   "voucher_type": "PAYMENT"
+  },
+  {
+   "amount": 50000.0,
+   "id": "0cc27cb9-f9e9-47aa-9d2d-641603fda618",
+   "narration": "Advance against PO PO00001 to Shree Krishna Fabricators (PO value \u20b94,72,000.00)",
+   "party": "Shree Krishna Fabricators",
+   "status": "POSTED",
+   "voucher_date": "2026-10-07",
+   "voucher_number": "PMT/26-27/00001",
+   "voucher_type": "PAYMENT"
+  },
+  {
+   "amount": 236000.0,
+   "id": "d69859f0-dddc-48d6-aa50-b703acc08009",
+   "narration": "Bill SKF/26-27/0118 from Shree Krishna Fabricators \u2014 PO PO00001",
+   "party": "Shree Krishna Fabricators",
+   "status": "POSTED",
+   "voucher_date": "2026-09-28",
+   "voucher_number": "PUR/26-27/00001",
+   "voucher_type": "PURCHASE"
+  },
+  {
+   "amount": 100000.0,
+   "id": "7aa0aeea-457a-4a79-84fe-cf1425a634f8",
+   "narration": "Payment from Deccan Petrochem Pvt Ltd against proforma PF-DEMO-0001",
+   "party": "Deccan Petrochem Pvt Ltd",
+   "status": "POSTED",
+   "voucher_date": "2026-10-04",
+   "voucher_number": "RCT/26-27/00002",
+   "voucher_type": "RECEIPT"
+  },
+  {
+   "amount": 236000.0,
+   "id": "205c4df8-b651-4b55-ac3a-c0f2a72f7214",
+   "narration": "Sales invoice INV-2026-0002 (order ORD-DEMO-2) \u2014 Karnataka Steels Ltd",
+   "party": "Karnataka Steels Ltd",
+   "status": "POSTED",
+   "voucher_date": "2026-10-01",
+   "voucher_number": "SAL/26-27/00002",
+   "voucher_type": "SALES"
+  },
+  {
+   "amount": 507400.0,
+   "id": "cac738c5-0459-42ed-92fb-2ac3c12be378",
+   "narration": "Sales invoice INV-2026-0001 (order ORD-DEMO-1) \u2014 Deccan Petrochem Pvt Ltd",
+   "party": "Deccan Petrochem Pvt Ltd",
+   "status": "POSTED",
+   "voucher_date": "2026-09-25",
+   "voucher_number": "SAL/26-27/00001",
+   "voucher_type": "SALES"
+  },
+  {
+   "amount": 2500000.0,
+   "id": "13062229-bd4a-4d15-926b-0bc03e5b8303",
+   "narration": "Capital brought in",
+   "party": "",
+   "status": "POSTED",
+   "voucher_date": "2026-09-17",
+   "voucher_number": "RCT/26-27/00001",
+   "voucher_type": "RECEIPT"
+  }
+ ],
+ "total_cash_bank": 2425000.0,
+ "transactions": [
+  {
+   "amount": 25000.0,
+   "by": "Demo Manager",
+   "credit": "HDFC Bank \u2014 Current A/c",
+   "debit": "Shree Krishna Fabricators",
+   "id": "4f3d09d1-d3c5-4542-a73f-2f9a79fc592e",
+   "is_reversal": false,
+   "narration": "Advance against PO PO00001 to Shree Krishna Fabricators (PO value \u20b94,72,000.00)",
+   "party": "Shree Krishna Fabricators",
+   "status": "POSTED",
+   "updated_at": "2026-10-07T07:11:40.941792Z",
+   "voucher_date": "2026-10-07",
+   "voucher_number": "PMT/26-27/00003",
+   "voucher_type": "PAYMENT"
+  },
+  {
+   "amount": 100000.0,
+   "by": "Demo Manager",
+   "credit": "HDFC Bank \u2014 Current A/c",
+   "debit": "Shree Krishna Fabricators",
+   "id": "8d0c24c8-93e3-40af-8d5b-fd947eef8c7e",
+   "is_reversal": false,
+   "narration": "Part payment of SKF/26-27/0118",
+   "party": "Shree Krishna Fabricators",
+   "status": "POSTED",
+   "updated_at": "2026-10-07T07:10:19.217996Z",
+   "voucher_date": "2026-09-17",
+   "voucher_number": "PMT/26-27/00002",
+   "voucher_type": "PAYMENT"
+  },
+  {
+   "amount": 50000.0,
+   "by": "Demo Manager",
+   "credit": "HDFC Bank \u2014 Current A/c",
+   "debit": "Shree Krishna Fabricators",
+   "id": "0cc27cb9-f9e9-47aa-9d2d-641603fda618",
+   "is_reversal": false,
+   "narration": "Advance against PO PO00001 to Shree Krishna Fabricators (PO value \u20b94,72,000.00)",
+   "party": "Shree Krishna Fabricators",
+   "status": "POSTED",
+   "updated_at": "2026-10-07T07:05:14.793754Z",
+   "voucher_date": "2026-10-07",
+   "voucher_number": "PMT/26-27/00001",
+   "voucher_type": "PAYMENT"
+  },
+  {
+   "amount": 236000.0,
+   "by": "Demo Manager",
+   "credit": "TDS Payable +1",
+   "debit": "Purchase Account +1",
+   "id": "d69859f0-dddc-48d6-aa50-b703acc08009",
+   "is_reversal": false,
+   "narration": "Bill SKF/26-27/0118 from Shree Krishna Fabricators \u2014 PO PO00001",
+   "party": "Shree Krishna Fabricators",
+   "status": "POSTED",
+   "updated_at": "2026-10-07T07:05:14.649204Z",
+   "voucher_date": "2026-09-28",
+   "voucher_number": "PUR/26-27/00001",
+   "voucher_type": "PURCHASE"
+  },
+  {
+   "amount": 100000.0,
+   "by": "Demo Manager",
+   "credit": "Deccan Petrochem Pvt Ltd",
+   "debit": "HDFC Bank \u2014 Current A/c",
+   "id": "7aa0aeea-457a-4a79-84fe-cf1425a634f8",
+   "is_reversal": false,
+   "narration": "Payment from Deccan Petrochem Pvt Ltd against proforma PF-DEMO-0001",
+   "party": "Deccan Petrochem Pvt Ltd",
+   "status": "POSTED",
+   "updated_at": "2026-10-07T07:05:14.489821Z",
+   "voucher_date": "2026-10-04",
+   "voucher_number": "RCT/26-27/00002",
+   "voucher_type": "RECEIPT"
+  },
+  {
+   "amount": 236000.0,
+   "by": "Demo Manager",
+   "credit": "Sales Account +1",
+   "debit": "Karnataka Steels Ltd",
+   "id": "205c4df8-b651-4b55-ac3a-c0f2a72f7214",
+   "is_reversal": false,
+   "narration": "Sales invoice INV-2026-0002 (order ORD-DEMO-2) \u2014 Karnataka Steels Ltd",
+   "party": "Karnataka Steels Ltd",
+   "status": "POSTED",
+   "updated_at": "2026-10-07T07:05:14.377577Z",
+   "voucher_date": "2026-10-01",
+   "voucher_number": "SAL/26-27/00002",
+   "voucher_type": "SALES"
+  },
+  {
+   "amount": 507400.0,
+   "by": "Demo Manager",
+   "credit": "Sales Account +2",
+   "debit": "Deccan Petrochem Pvt Ltd",
+   "id": "cac738c5-0459-42ed-92fb-2ac3c12be378",
+   "is_reversal": false,
+   "narration": "Sales invoice INV-2026-0001 (order ORD-DEMO-1) \u2014 Deccan Petrochem Pvt Ltd",
+   "party": "Deccan Petrochem Pvt Ltd",
+   "status": "POSTED",
+   "updated_at": "2026-10-07T07:05:14.258009Z",
+   "voucher_date": "2026-09-25",
+   "voucher_number": "SAL/26-27/00001",
+   "voucher_type": "SALES"
+  },
+  {
+   "amount": 2500000.0,
+   "by": "Demo Manager",
+   "credit": "Promoters' Capital",
+   "debit": "HDFC Bank \u2014 Current A/c",
+   "id": "13062229-bd4a-4d15-926b-0bc03e5b8303",
+   "is_reversal": false,
+   "narration": "Capital brought in",
+   "party": "",
+   "status": "POSTED",
+   "updated_at": "2026-10-07T07:05:14.062025Z",
+   "voucher_date": "2026-09-17",
+   "voucher_number": "RCT/26-27/00001",
+   "voucher_type": "RECEIPT"
+  }
+ ],
+ "upcoming_schedules": []
+}

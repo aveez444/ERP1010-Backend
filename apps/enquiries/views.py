@@ -6,7 +6,7 @@ from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.response import Response
 from django.utils import timezone
-from django.db.models import Sum, Count, Q
+from django.db.models import Sum, Count, Q, Prefetch
 from django.shortcuts import get_object_or_404
 
 from core.viewsets import TenantModelViewSet
@@ -17,7 +17,7 @@ from .models import Enquiry, EnquiryAttachment, EnquiryDelayReason, EnquiryFollo
 from .serializers import (
     EnquirySerializer, EnquiryAttachmentSerializer, 
     EnquiryDelayReasonSerializer, EnquiryRevisionSerializer,
-    EnquiryFollowUpSerializer
+    EnquiryFollowUpSerializer, EnquiryLeanListSerializer
 )
 
 
@@ -40,16 +40,57 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
         queryset = super().get_queryset()
         # Only show latest revisions in main list
         queryset = queryset.filter(is_latest_revision=True)
-        
+
+        # Speed: list pages show many enquiries at once, so load everything the
+        # serializer needs in a few bulk queries instead of several per row.
+        # The response is exactly the same as before.
+        if self._is_lean_list():
+            # EnquiryLeanListSerializer reads no follow-ups or other history.
+            queryset = queryset.prefetch_related(None)
+        elif self.action in ('list', 'overdue'):
+            queryset = self._with_list_prefetches(queryset)
+
         tenant_user = self._get_tenant_user()
         if tenant_user and tenant_user.role == 'employee':
+            # No .distinct() needed: these are plain columns on the enquiry
+            # table (no joins), so a row can never appear twice.
             return queryset.filter(
                 Q(assigned_to=self.request.user) |
                 Q(created_by=self.request.user) |
                 Q(sales_rep=self.request.user) |
                 Q(regional_manager=self.request.user)
-            ).distinct()
+            )
         return queryset
+
+    def _is_lean_list(self):
+        # List tables ask for ?lean=1; everything else gets the full rows.
+        return self.action == 'list' and self.request.query_params.get('lean') == '1'
+
+    def get_serializer_class(self):
+        if self._is_lean_list():
+            return EnquiryLeanListSerializer
+        return super().get_serializer_class()
+
+    @staticmethod
+    def _with_list_prefetches(queryset):
+        # Older revisions shown in each row's "revisions" field. Stored on the
+        # parent enquiry as `_old_revisions` (read by EnquirySerializer.get_revisions).
+        old_revisions = Enquiry.objects.filter(
+            is_latest_revision=False
+        ).select_related(
+            'customer', 'poc', 'created_by', 'assigned_to'
+        ).prefetch_related(
+            'customer__pocs', 'customer__addresses'
+        ).order_by('revision_number')
+
+        return queryset.select_related('poc', 'parent_enquiry').prefetch_related(
+            'customer__pocs',
+            'customer__addresses',
+            'attachments',
+            'delay_reasons__created_by',
+            Prefetch('revisions', queryset=old_revisions, to_attr='_old_revisions'),
+            Prefetch('parent_enquiry__revisions', queryset=old_revisions, to_attr='_old_revisions'),
+        )
 
     def perform_update(self, serializer):
         new_status = self.request.data.get('status')

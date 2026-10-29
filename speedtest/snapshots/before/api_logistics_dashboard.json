@@ -1,0 +1,296 @@
+{
+ "category_breakdown": {
+  "domestic": {
+   "count": 51,
+   "quantity": 0
+  },
+  "international": {
+   "count": 5,
+   "quantity": 0
+  }
+ },
+ "overdue_alerts": [
+  {
+   "back_order_number": "BO-2026-0055",
+   "customer_name": "Gujarat Fertilisers Co",
+   "expected_dispatch_date": "2026-09-27",
+   "id": "62e34620-4456-4fed-8ad0-c7dfcd1a3d98",
+   "order_number": "ORD-DD-0096",
+   "overdue_days": 20,
+   "reason": "\u2014",
+   "status": "IN_TRANSIT",
+   "status_label": "In Transit"
+  },
+  {
+   "back_order_number": "BO-2026-0054",
+   "customer_name": "Deccan Petrochem Pvt Ltd",
+   "expected_dispatch_date": "2026-10-10",
+   "id": "4eec8ae0-3639-454d-9d49-d8f5f41deb33",
+   "order_number": "ORD-DD-0095",
+   "overdue_days": 7,
+   "reason": "\u2014",
+   "status": "IN_TRANSIT",
+   "status_label": "In Transit"
+  },
+  {
+   "back_order_number": "BO-2026-0056",
+   "customer_name": "Tamil Power Gen",
+   "expected_dispatch_date": "2026-10-11",
+   "id": "d725391d-aace-4a44-8ca5-559e1ba28280",
+   "order_number": "ORD-DD-0099",
+   "overdue_days": 6,
+   "reason": "\u2014",
+   "status": "IN_TRANSIT",
+   "status_label": "In Transit"
+  },
+  {
+   "back_order_number": "BO-2026-0053",
+   "customer_name": "Tamil Power Gen",
+   "expected_dispatch_date": "2026-10-15",
+   "id": "d8975bb9-3607-4e1f-a02d-cbece3cf989a",
+   "order_number": "ORD-DD-0094",
+   "overdue_days": 2,
+   "reason": "\u2014",
+   "status": "IN_TRANSIT",
+   "status_label": "In Transit"
+  }
+ ],
+ "recent_backorders": [
+  {
+   "back_order_number": "BO-2026-0056",
+   "created_at": "2026-10-08T07:01:56.695976+00:00",
+   "customer_name": "Tamil Power Gen",
+   "days_status": "6 days overdue",
+   "expected_dispatch_date": "2026-10-11",
+   "id": "d725391d-aace-4a44-8ca5-559e1ba28280",
+   "order_number": "ORD-DD-0099",
+   "status": "IN_TRANSIT",
+   "status_label": "In Transit",
+   "transporter": ""
+  },
+  {
+   "back_order_number": "BO-2026-0055",
+   "created_at": "2026-10-08T07:01:56.603781+00:00",
+   "customer_name": "Gujarat Fertilisers Co",
+   "days_status": "20 days overdue",
+   "expected_dispatch_date": "2026-09-27",
+   "id": "62e34620-4456-4fed-8ad0-c7dfcd1a3d98",
+   "order_number": "ORD-DD-0096",
+   "status": "IN_TRANSIT",
+   "status_label": "In Transit",
+   "transporter": ""
+  },
+  {
+   "back_order_number": "BO-2026-0054",
+   "created_at": "2026-10-08T07:01:56.554281+00:00",
+   "customer_name": "Deccan Petrochem Pvt Ltd",
+   "days_status": "7 days overdue",
+   "expected_dispatch_date": "2026-10-10",
+   "id": "4eec8ae0-3639-454d-9d49-d8f5f41deb33",
+   "order_number": "ORD-DD-0095",
+   "status": "IN_TRANSIT",
+   "status_label": "In Transit",
+   "transporter": ""
+  },
+  {
+   "back_order_number": "BO-2026-0053",
+   "created_at": "2026-10-08T07:01:56.518538+00:00",
+   "customer_name": "Tamil Power Gen",
+   "days_status": "2 days overdue",
+   "expected_dispatch_date": "2026-10-15",
+   "id": "d8975bb9-3607-4e1f-a02d-cbece3cf989a",
+   "order_number": "ORD-DD-0094",
+   "status": "IN_TRANSIT",
+   "status_label": "In Transit",
+   "transporter": ""
+  },
+  {
+   "back_order_number": "BO-2026-0052",
+   "created_at": "2026-10-08T07:01:56.473724+00:00",
+   "customer_name": "Gujarat Fertilisers Co",
+   "days_status": "Due in 2 days",
+   "expected_dispatch_date": "2026-10-19",
+   "id": "2d190a37-50a9-48ac-b415-0c952ce2084e",
+   "order_number": "ORD-DD-0092",
+   "status": "IN_TRANSIT",
+   "status_label": "In Transit",
+   "transporter": ""
+  },
+  {
+   "back_order_number": "BO-2026-0051",
+   "created_at": "2026-10-08T07:01:56.441875+00:00",
+   "customer_name": "Pune Sugar Mills",
+   "days_status": "34 days late",
+   "expected_dispatch_date": "2026-09-13",
+   "id": "a507d08f-1931-4866-a863-d98e504c635e",
+   "order_number": "ORD-DD-0090",
+   "status": "DELIVERED",
+   "status_label": "Delivered",
+   "transporter": "\u2014"
+  },
+  {
+   "back_order_number": "BO-2026-0050",
+   "created_at": "2026-10-08T07:01:56.385848+00:00",
+   "customer_name": "Deccan Petrochem Pvt Ltd",
+   "days_status": "28 days late",
+   "expected_dispatch_date": "2026-09-19",
+   "id": "1633a4cc-ddba-4284-ad3e-b1f133c0e3b3",
+   "order_number": "ORD-DD-0087",
+   "status": "DELIVERED",
+   "status_label": "Delivered",
+   "transporter": "\u2014"
+  },
+  {
+   "back_order_number": "BO-2026-0049",
+   "created_at": "2026-10-08T07:01:56.323158+00:00",
+   "customer_name": "Tamil Power Gen",
+   "days_status": "51 days late",
+   "expected_dispatch_date": "2026-08-27",
+   "id": "76fa77b2-19ee-4727-9bb6-715c1235f47d",
+   "order_number": "ORD-DD-0086",
+   "status": "DELIVERED",
+   "status_label": "Delivered",
+   "transporter": ""
+  },
+  {
+   "back_order_number": "BO-2026-0048",
+   "created_at": "2026-10-08T07:01:56.269397+00:00",
+   "customer_name": "Tamil Power Gen",
+   "days_status": "42 days late",
+   "expected_dispatch_date": "2026-09-05",
+   "id": "93f65a95-ae46-44a4-bc3e-c45a1cdccba3",
+   "order_number": "ORD-DD-0085",
+   "status": "DELIVERED",
+   "status_label": "Delivered",
+   "transporter": ""
+  },
+  {
+   "back_order_number": "BO-2026-0047",
+   "created_at": "2026-10-08T07:01:56.230477+00:00",
+   "customer_name": "Tamil Power Gen",
+   "days_status": "36 days late",
+   "expected_dispatch_date": "2026-09-11",
+   "id": "0e864e8c-6a55-4999-9433-ab970bd43073",
+   "order_number": "ORD-DD-0084",
+   "status": "DELIVERED",
+   "status_label": "Delivered",
+   "transporter": ""
+  },
+  {
+   "back_order_number": "BO-2026-0046",
+   "created_at": "2026-10-08T07:01:56.187828+00:00",
+   "customer_name": "Coastal Marine Services",
+   "days_status": "80 days late",
+   "expected_dispatch_date": "2026-07-29",
+   "id": "1fc66464-0049-4679-ae74-357c80f85ae6",
+   "order_number": "ORD-DD-0083",
+   "status": "DELIVERED",
+   "status_label": "Delivered",
+   "transporter": ""
+  },
+  {
+   "back_order_number": "BO-2026-0045",
+   "created_at": "2026-10-08T07:01:56.123840+00:00",
+   "customer_name": "Deccan Petrochem Pvt Ltd",
+   "days_status": "77 days late",
+   "expected_dispatch_date": "2026-08-01",
+   "id": "c0774373-daa3-4882-9244-045e60d86273",
+   "order_number": "ORD-DD-0080",
+   "status": "DELIVERED",
+   "status_label": "Delivered",
+   "transporter": "\u2014"
+  },
+  {
+   "back_order_number": "BO-2026-0044",
+   "created_at": "2026-10-08T07:01:56.032422+00:00",
+   "customer_name": "Tamil Power Gen",
+   "days_status": "76 days late",
+   "expected_dispatch_date": "2026-08-02",
+   "id": "36d22ae3-6c0f-4415-b789-9291bc44e760",
+   "order_number": "ORD-DD-0077",
+   "status": "DELIVERED",
+   "status_label": "Delivered",
+   "transporter": ""
+  },
+  {
+   "back_order_number": "BO-2026-0043",
+   "created_at": "2026-10-08T07:01:55.957782+00:00",
+   "customer_name": "Pune Sugar Mills",
+   "days_status": "98 days late",
+   "expected_dispatch_date": "2026-07-11",
+   "id": "9b9b727d-bbf4-4a42-b098-96ac94c4a102",
+   "order_number": "ORD-DD-0074",
+   "status": "DELIVERED",
+   "status_label": "Delivered",
+   "transporter": ""
+  },
+  {
+   "back_order_number": "BO-2026-0042",
+   "created_at": "2026-10-08T07:01:55.908870+00:00",
+   "customer_name": "Coastal Marine Services",
+   "days_status": "87 days late",
+   "expected_dispatch_date": "2026-07-22",
+   "id": "70a2da58-3c9f-4755-aeaa-368c50f08be3",
+   "order_number": "ORD-DD-0072",
+   "status": "DELIVERED",
+   "status_label": "Delivered",
+   "transporter": ""
+  }
+ ],
+ "role": "manager",
+ "status_distribution": [
+  {
+   "count": 5,
+   "status": "In Transit"
+  },
+  {
+   "count": 51,
+   "status": "Delivered"
+  }
+ ],
+ "summary_cards": {
+  "completed_this_month": 51,
+  "delayed_shipments": 0,
+  "in_transit": 5,
+  "on_time_delivery_rate": 0.0,
+  "pending_dispatch": 0
+ },
+ "top_transporters": [],
+ "weekly_dispatch_trend": [
+  {
+   "date": "2026-10-11",
+   "day": "Sun",
+   "quantity": 0
+  },
+  {
+   "date": "2026-10-12",
+   "day": "Mon",
+   "quantity": 0
+  },
+  {
+   "date": "2026-10-13",
+   "day": "Tue",
+   "quantity": 0
+  },
+  {
+   "date": "2026-10-14",
+   "day": "Wed",
+   "quantity": 0
+  },
+  {
+   "date": "2026-10-15",
+   "day": "Thu",
+   "quantity": 0
+  },
+  {
+   "date": "2026-10-16",
+   "day": "Fri",
+   "quantity": 0
+  },
+  {
+   "date": "2026-10-17",
+   "day": "Sat",
+   "quantity": 0
+  }
+ ]
+}

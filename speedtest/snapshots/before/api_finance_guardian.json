@@ -1,0 +1,245 @@
+{
+ "benford": {
+  "digits": [
+   {
+    "actual": 25.0,
+    "digit": 1,
+    "expected": 30.1
+   },
+   {
+    "actual": 50.0,
+    "digit": 2,
+    "expected": 17.6
+   },
+   {
+    "actual": 0.0,
+    "digit": 3,
+    "expected": 12.5
+   },
+   {
+    "actual": 0.0,
+    "digit": 4,
+    "expected": 9.7
+   },
+   {
+    "actual": 25.0,
+    "digit": 5,
+    "expected": 7.9
+   },
+   {
+    "actual": 0.0,
+    "digit": 6,
+    "expected": 6.7
+   },
+   {
+    "actual": 0.0,
+    "digit": 7,
+    "expected": 5.8
+   },
+   {
+    "actual": 0.0,
+    "digit": 8,
+    "expected": 5.1
+   },
+   {
+    "actual": 0.0,
+    "digit": 9,
+    "expected": 4.6
+   }
+  ],
+  "mad": 0.1099,
+  "reliable": false,
+  "sample": 8,
+  "verdict": "nonconforming"
+ },
+ "by_user": [
+  {
+   "findings": 1,
+   "user": "Demo Manager"
+  }
+ ],
+ "checks": [
+  {
+   "kind": "duplicate",
+   "label": "Possible duplicate vouchers",
+   "open": 0
+  },
+  {
+   "kind": "duplicate_bill",
+   "label": "Supplier bill booked twice",
+   "open": 0
+  },
+  {
+   "kind": "outlier",
+   "label": "Unusually large amounts",
+   "open": 0
+  },
+  {
+   "kind": "backdated",
+   "label": "Back-dated postings",
+   "open": 0
+  },
+  {
+   "kind": "sunday",
+   "label": "Sunday-dated vouchers",
+   "open": 0
+  },
+  {
+   "kind": "round_sum",
+   "label": "Large round-sum payments",
+   "open": 1
+  },
+  {
+   "kind": "wrong_side",
+   "label": "Party balances on the wrong side",
+   "open": 0
+  },
+  {
+   "kind": "negative_cash",
+   "label": "Negative cash",
+   "open": 0
+  },
+  {
+   "kind": "suspense",
+   "label": "Suspense not cleared",
+   "open": 0
+  },
+  {
+   "kind": "split_approval",
+   "label": "Payments split to stay under the approval limit",
+   "open": 0
+  },
+  {
+   "kind": "near_limit",
+   "label": "Amounts kept just under the limit",
+   "open": 0
+  },
+  {
+   "kind": "master_change_pay",
+   "label": "Bank / GSTIN changed, then paid",
+   "open": 0
+  },
+  {
+   "kind": "new_vendor_pay",
+   "label": "New supplier paid quickly",
+   "open": 0
+  },
+  {
+   "kind": "duplicate_master",
+   "label": "Duplicate party masters",
+   "open": 2
+  },
+  {
+   "kind": "invalid_id",
+   "label": "Invalid GSTIN / PAN",
+   "open": 1
+  },
+  {
+   "kind": "msme_45",
+   "label": "MSME dues past 45 days \u2014 43B(h)",
+   "open": 0
+  },
+  {
+   "kind": "cash_40a3",
+   "label": "Cash over \u20b910,000 a day \u2014 40A(3)",
+   "open": 0
+  },
+  {
+   "kind": "cutoff",
+   "label": "Revenue cut-off",
+   "open": 0
+  },
+  {
+   "kind": "dormant_party",
+   "label": "Dormant party paid",
+   "open": 0
+  },
+  {
+   "kind": "after_hours",
+   "label": "Late-night / holiday postings",
+   "open": 0
+  },
+  {
+   "kind": "self_approval",
+   "label": "Entered and approved by the same person",
+   "open": 0
+  }
+ ],
+ "counts": {
+  "critical": 1,
+  "info": 1,
+  "serious": 0,
+  "warning": 2
+ },
+ "findings": [
+  {
+   "detail": "Pune Castings LLP, Shree Krishna Fabricators have the same bank account (30001234567). Merge duplicates \u2014 two supplier masters with one bank account is a classic way to divert payments.",
+   "key": "duplicate_master:61e60409-d8c4-4790-8207-b94b74c8a9a8",
+   "kind": "duplicate_master",
+   "ledger_id": "61e60409-d8c4-4790-8207-b94b74c8a9a8",
+   "open": true,
+   "review": null,
+   "severity": "critical",
+   "title": "2 suppliers share one bank account",
+   "voucher_id": null,
+   "voucher_number": null
+  },
+  {
+   "detail": "Deccan Petrochem Pvt Ltd, Karnataka Steels Ltd have the same phone number (9800000000). Merge duplicates \u2014 two supplier masters with one bank account is a classic way to divert payments.",
+   "key": "duplicate_master:3a886707-2882-4e9e-a0a7-5542ab9841f0",
+   "kind": "duplicate_master",
+   "ledger_id": "3a886707-2882-4e9e-a0a7-5542ab9841f0",
+   "open": true,
+   "review": null,
+   "severity": "warning",
+   "title": "2 customers share one phone number",
+   "voucher_id": null,
+   "voucher_number": null
+  },
+  {
+   "detail": "Check-digit or format fails for Deccan Petrochem Pvt Ltd (27AAACD1234F1Z5), Karnataka Steels Ltd (29AAACK1111L1Z9), Pune Castings LLP (27AAKFP5555Q1Z1), Shree Krishna Fabricators (24AAACS9999K1Z2). Invoices to a wrong GSTIN lose the customer their credit.",
+   "key": "invalid_id:3a886707-2882-4e9e-a0a7-5542ab9841f0",
+   "kind": "invalid_id",
+   "ledger_id": "3a886707-2882-4e9e-a0a7-5542ab9841f0",
+   "open": true,
+   "review": null,
+   "severity": "warning",
+   "title": "4 parties with an invalid GSTIN or PAN",
+   "voucher_id": null,
+   "voucher_number": null
+  },
+  {
+   "detail": "Payments like PMT/26-27/00002 (\u20b9100,000) \u2014 make sure each has a bill or agreement behind it.",
+   "key": "round_sum:8d0c24c8-93e3-40af-8d5b-fd947eef8c7e",
+   "kind": "round_sum",
+   "ledger_id": null,
+   "open": true,
+   "review": null,
+   "severity": "info",
+   "title": "1 large round-sum payment",
+   "voucher_id": "8d0c24c8-93e3-40af-8d5b-fd947eef8c7e",
+   "voucher_number": "PMT/26-27/00002"
+  },
+  {
+   "detail": "Worth a glance \u2014 RCT/26-27/00002.",
+   "key": "sunday:7aa0aeea-457a-4a79-84fe-cf1425a634f8",
+   "kind": "sunday",
+   "ledger_id": null,
+   "open": false,
+   "review": {
+    "at": "2026-10-08T06:11:07.372676Z",
+    "by": "Demo Manager",
+    "label": "Checked \u2014 it is fine",
+    "note": "",
+    "status": "OK"
+   },
+   "severity": "info",
+   "title": "1 voucher dated on a Sunday",
+   "voucher_id": "7aa0aeea-457a-4a79-84fe-cf1425a634f8",
+   "voucher_number": "RCT/26-27/00002"
+  }
+ ],
+ "fy_start": "2026-04-01",
+ "reviewed": 1,
+ "scanned": 8
+}
