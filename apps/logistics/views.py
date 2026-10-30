@@ -475,7 +475,22 @@ class BackOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
         if order_id:
             queryset = queryset.filter(order__id=order_id)
 
-        return queryset
+        bo_number = self.request.query_params.get('bo_number')
+        if bo_number:
+            queryset = queryset.filter(back_order_number__icontains=bo_number)
+
+        order_number = self.request.query_params.get('order_number')
+        if order_number:
+            queryset = queryset.filter(order__order_number__icontains=order_number)
+
+        date_from = self.request.query_params.get('date_from')
+        if date_from:
+            queryset = queryset.filter(
+                Q(created_at__date__gte=date_from) |
+                Q(expected_dispatch_date__gte=date_from)
+            )
+
+        return queryset.order_by('-created_at', '-id')
 
     def perform_create(self, serializer):
         serializer.save(
@@ -678,7 +693,12 @@ class BackOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
                 'shipped_quantity': shipped_qty,
                 'remaining_quantity': remaining_qty,
                 'unit': oa_line.unit or 'NOS',
-                'unit_price': float(oa_line.unit_price),
+                'unit_price': float(oa_line.unit_price) if oa_line.unit_price is not None else 0.0,
+                'hsn_code': oa_line.hsn_code or '',
+                'tax_percent': float(oa_line.tax_percent) if oa_line.tax_percent is not None else 0.0,
+                'tax_group_code': oa_line.tax_group_code or '',
+                'job_code': oa_line.job_code or '',
+                'customer_part_no': oa_line.customer_part_no or '',
                 'dispatches': dispatches
             })
         

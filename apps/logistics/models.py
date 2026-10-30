@@ -335,6 +335,9 @@ class BackOrder(TenantModelMixin):
         help_text='Flag indicating this dispatch triggers open site tracking for field installation/commissioning'
     )
 
+    class Meta:
+        ordering = ['-created_at']
+
     def save(self, *args, **kwargs):
         if not self.back_order_number:
             with transaction.atomic():
