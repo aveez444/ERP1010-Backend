@@ -13,6 +13,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth.models import User
 from django.db import transaction
+from django.db.models import Q
 from django.http import FileResponse, HttpResponse
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -971,7 +972,9 @@ class GstInvoicesView(APIView):
 
     def get(self, request):
         start, end = gst.month_bounds(_month(request.query_params.get('period')))
-        qs = (Voucher.objects.filter(tenant=request.tenant, voucher_type__in=['SALES', 'CREDIT_NOTE', 'DEBIT_NOTE'],
+        # Debit notes only when one was e-invoiced before this was blocked, so its IRN can still be seen and cancelled.
+        types = Q(voucher_type__in=list(gst.EINVOICE_DOC_TYPES)) | Q(voucher_type='DEBIT_NOTE', einvoice__isnull=False)
+        qs = (Voucher.objects.filter(types, tenant=request.tenant,
                                      status=VoucherStatus.POSTED, reversal_of__isnull=True, voucher_date__gte=start, voucher_date__lte=end)
               .select_related('party_ledger').order_by('voucher_date'))
         ein = {e.voucher_id: e for e in EInvoice.objects.filter(voucher__in=qs)}
@@ -999,6 +1002,8 @@ class EDocView(APIView):
             payload, errors = gst.einvoice_json(v)
             saved = EInvoice.objects.filter(voucher=v).first()
             if request.query_params.get('download'):
+                if not gst.einvoiceable(v):
+                    raise ValidationError({'detail': errors[0]})
                 return _json_download([payload], f'einvoice_{payload["DocDtls"]["No"].replace("/", "-")}.json')
             return Response({'payload': payload, 'errors': errors,
                              'saved': {'irn': saved.irn, 'ack_number': saved.ack_number, 'ack_date': saved.ack_date,
@@ -1020,9 +1025,14 @@ class EDocView(APIView):
         d = request.data
         from .services import audit
         if kind == 'einvoice':
-            payload, _ = gst.einvoice_json(v)
-            obj, _ = EInvoice.objects.get_or_create(tenant=request.tenant, voucher=v, defaults={'created_by': request.user})
-            obj.payload = payload
+            payload, errors = gst.einvoice_json(v)
+            if gst.einvoiceable(v):
+                obj, _ = EInvoice.objects.get_or_create(tenant=request.tenant, voucher=v, defaults={'created_by': request.user})
+                obj.payload = payload
+            else:                        # an old debit-note e-invoice: its IRN can still be recorded as cancelled
+                obj = EInvoice.objects.filter(voucher=v).first()
+                if not obj:
+                    raise ValidationError({'detail': errors[0]})
             for f in ('irn', 'ack_number', 'signed_qr'):
                 if f in d:
                     setattr(obj, f, (d.get(f) or '').strip())

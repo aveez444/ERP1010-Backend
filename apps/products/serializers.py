@@ -17,6 +17,9 @@ class ProductCategorySerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'created_at']
 
     def get_children_count(self, obj):
+        # Pre-counted by ProductViewSet.categories; other callers fall back to a query.
+        if hasattr(obj, 'active_children_n'):
+            return obj.active_children_n
         return obj.children.filter(is_active=True).count()
 
 

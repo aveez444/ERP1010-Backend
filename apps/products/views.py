@@ -79,7 +79,7 @@ def product_search(request):
                 Q(name__icontains=token)
             )
     
-    qs = qs.select_related("unit").order_by("part_no")
+    qs = qs.select_related("unit", "category").order_by("part_no")  # category: used for category_name
     
     total  = qs.count()
     offset = (page - 1) * limit
@@ -402,11 +402,15 @@ class ProductViewSet(ModelPermissionMixin, TenantModelViewSet):
     @action(detail=False, methods=['get'], url_path='categories', url_name='categories')
     def categories(self, request):
         """Get all product categories for dropdowns"""
+        # Speed: parent name and active-children count come from the same
+        # query instead of two extra queries per category.
         categories = ProductCategory.objects.filter(
             tenant=request.tenant,
             is_active=True
+        ).select_related('parent').annotate(
+            active_children_n=Count('children', filter=Q(children__is_active=True))
         ).order_by('name')
-        
+
         serializer = ProductCategorySerializer(categories, many=True)
         return Response(serializer.data)
     

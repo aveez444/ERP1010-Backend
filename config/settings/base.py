@@ -69,12 +69,14 @@ INSTALLED_APPS = [
     'apps.finance',
     'apps.field_service',
     'apps.support',
+    'apps.hr',              # HR V1 — self-contained: own URLs (/api/hr/), no middleware, no changes to other apps
 
     'storages',
 ]
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
+    'core.compression.JsonGZipMiddleware',  # speed: compresses JSON API responses
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -170,7 +172,7 @@ USE_TZ = True
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'apps.finance.apikeys.ApiKeyAuthentication',   # only answers on /api/finance/; everything else ignores it
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'core.authentication.TenantMemberJWTAuthentication',   # JWT + "this login belongs to the X-Tenant-ID company"
     ),
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',

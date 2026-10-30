@@ -2,6 +2,7 @@
 
 from rest_framework import serializers
 from django.utils import timezone
+from apps.customers.models import Customer
 from apps.customers.serializers import CustomerReadSerializer, CustomerPOCSerializer
 from .models import Enquiry, EnquiryAttachment, EnquiryDelayReason, EnquiryFollowUp
 from core.mixins import CustomerLockValidationMixin
@@ -159,10 +160,13 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
     def get_revisions(self, obj):
         """Get all revisions of this enquiry"""
         parent = obj.parent_enquiry or obj
-        revisions = Enquiry.objects.filter(
-            parent_enquiry=parent,
-            is_latest_revision=False
-        ).order_by('revision_number')
+        # List views pre-load these (EnquiryViewSet._with_list_prefetches).
+        revisions = getattr(parent, '_old_revisions', None)
+        if revisions is None:
+            revisions = Enquiry.objects.filter(
+                parent_enquiry=parent,
+                is_latest_revision=False
+            ).order_by('revision_number')
         return EnquiryRevisionSerializer(revisions, many=True).data
 
     def validate(self, attrs):
@@ -299,3 +303,32 @@ class EnquirySerializer(CustomerLockValidationMixin, serializers.ModelSerializer
         instance.save()
         
         return instance
+
+class EnquiryCustomerSummarySerializer(serializers.ModelSerializer):
+    """CustomerReadSerializer without the customer's contacts and addresses."""
+
+    class Meta:
+        model = Customer
+        fields = tuple(
+            f for f in CustomerReadSerializer.Meta.fields if f not in ('pocs', 'addresses')
+        )
+
+
+class EnquiryLeanListSerializer(EnquirySerializer):
+    """
+    Read-only rows for the enquiry list tables (GET /enquiries/?lean=1).
+
+    Same values as EnquirySerializer, minus what the tables never show: each
+    enquiry's attachments, follow-ups, revisions, delay reasons, POC detail,
+    and the customer's contacts and addresses. The enquiry detail page and
+    every other caller keep using EnquirySerializer.
+    """
+    DROPPED_FIELDS = ('attachments', 'delay_reasons', 'follow_ups', 'revisions', 'poc_detail')
+
+    customer_detail = EnquiryCustomerSummarySerializer(source='customer', read_only=True)
+
+    def get_fields(self):
+        fields = super().get_fields()
+        for name in self.DROPPED_FIELDS:
+            fields.pop(name, None)
+        return fields

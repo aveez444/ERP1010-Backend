@@ -28,6 +28,18 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
 
+        # Speed: the list page shows every quotation, so load line items, terms,
+        # follow-ups, attachments and customer details in a few bulk queries
+        # instead of several per row. The response is exactly the same as before.
+        if self.action == 'list':
+            queryset = queryset.select_related('terms', 'enquiry__poc').prefetch_related(
+                'line_items',
+                'follow_ups',
+                'attachments',
+                'enquiry__customer__pocs',
+                'enquiry__customer__addresses',
+            )
+
         tenant_user = TenantUser.objects.filter(
             user=self.request.user,
             tenant=self.request.tenant
@@ -35,12 +47,14 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         # Employees see quotations of enquiries where they are assigned, created_by, sales_rep, or regional_manager
         if tenant_user and tenant_user.role == "employee":
+            # No .distinct() needed: each quotation has exactly one enquiry,
+            # so this join can never repeat a row.
             return queryset.filter(
                 Q(enquiry__assigned_to=self.request.user) |
                 Q(enquiry__created_by=self.request.user) |
                 Q(enquiry__sales_rep=self.request.user) |
                 Q(enquiry__regional_manager=self.request.user)
-            ).distinct()
+            )
 
         return queryset
 
