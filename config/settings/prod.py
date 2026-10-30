@@ -18,6 +18,11 @@ DATABASES = {
         'OPTIONS': {
             'sslmode': 'require',   # Azure requires SSL
         },
+        # Speed: keep the database connection open for 60 s instead of opening
+        # a new SSL connection to Azure on every request. Health checks drop a
+        # connection that went stale, so no "connection closed" errors.
+        'CONN_MAX_AGE': 60,
+        'CONN_HEALTH_CHECKS': True,
     }
 }
 

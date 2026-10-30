@@ -1,5 +1,5 @@
 from rest_framework_simplejwt.authentication import JWTAuthentication
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
 from apps.accounts.models import TenantUser
 
 
@@ -36,3 +36,27 @@ class SingleDeviceJWTAuthentication(JWTAuthentication):
                 raise AuthenticationFailed("Session expired. Logged in from another device.")
 
         return user, validated_token
+
+
+class TenantMemberJWTAuthentication(JWTAuthentication):
+    """
+    The normal JWT sign-in, plus: the company in the X-Tenant-ID header (request.tenant, set by
+    core.tenant_middleware) must be the signed-in user's own company. Without this, a login of one company
+    could read and change another company's data just by sending that company's id in the header.
+
+    - Login of another company  -> 403 (stays signed in; the request is simply refused)
+    - Membership switched off   -> 401 (the website signs the user out, as for an expired token)
+    Requests without a company (login, password reset, Finance API keys) are not affected.
+    """
+
+    def authenticate(self, request):
+        result = super().authenticate(request)
+        tenant = getattr(request, 'tenant', None)
+        if result is None or tenant is None:
+            return result
+        member = TenantUser.objects.filter(user=result[0], tenant=tenant).values_list('is_active', flat=True).first()
+        if member is None:
+            raise PermissionDenied('You do not belong to this company.')
+        if not member:
+            raise AuthenticationFailed('Your access to this company has been switched off.')
+        return result
