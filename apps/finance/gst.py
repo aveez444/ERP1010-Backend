@@ -6,7 +6,7 @@ GST returns and documents, built from posted vouchers.
   gstr1()          B2B, B2CL, B2CS, CDNR, CDNUR, HSN summary, documents issued → portal JSON
   gstr3b()         3.1 outward supplies, 4 ITC, 5 exempt inward, 6.1 tax payable after set-off
   import_2b()      read GSTR-2B (portal JSON or Excel) and match every supplier invoice to our books
-  einvoice_json()  NIC e-invoice schema 1.1 for one sales invoice / credit note
+  einvoice_json()  NIC e-invoice schema 1.1 for one sales invoice / credit note (with the invoices it is against)
   ewaybill_json()  NIC e-way bill JSON for one invoice
 
 The JSON follows the published schemas; always validate with the GST offline tool
@@ -23,7 +23,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db import transaction
 from django.db.models import Q, Sum
 
-from .models import LedgerEntry, LedgerKind, Side, TaxType, Voucher, VoucherStatus, VoucherType
+from .models import BillType, LedgerEntry, LedgerKind, Side, TaxType, Voucher, VoucherStatus, VoucherType
 from .models_ext import EInvoice, EwayBill, GstReturn, Gstr2bLine, Gstr2bUpload
 
 ZERO = Decimal('0.00')
@@ -612,13 +612,46 @@ def _seller(settings, tenant, branch=None):
             'Ph': settings.phone or None, 'Em': settings.email or None}
 
 
+# Our Debit Note is a return / claim sent to a supplier — not a GST document, so it is never e-invoiced.
+# The supplier's credit note is the GST document for it.
+EINVOICE_DOC_TYPES = {VoucherType.SALES: 'INV', VoucherType.CREDIT_NOTE: 'CRN'}
+DOC_NO = re.compile(r'^[a-zA-Z1-9][a-zA-Z0-9/-]{0,15}$')      # IRP rule for document numbers
+
+
+def einvoiceable(voucher):
+    return voucher.voucher_type in EINVOICE_DOC_TYPES
+
+
+def _preceding_invoices(voucher):
+    """The original sales invoices a credit note is against (its Agst Ref bills), for RefDtls.PrecDocDtls."""
+    refs = {l.bill_reference for l in voucher.lines.all()
+            if l.ledger_id == voucher.party_ledger_id and l.bill_type == BillType.AGST_REF and l.bill_reference}
+    if not refs:
+        return []
+    originals = (LedgerEntry.objects.filter(tenant=voucher.tenant, ledger_id=voucher.party_ledger_id, bill_reference__in=refs,
+                                            bill_type=BillType.NEW_REF, voucher__voucher_type=VoucherType.SALES,
+                                            voucher__status=VoucherStatus.POSTED, voucher__reversal_of__isnull=True)
+                 .select_related('voucher').order_by('voucher__voucher_date', 'voucher__voucher_number'))
+    out, seen = [], set()
+    for e in originals:
+        v = e.voucher
+        no = (v.reference_number or v.voucher_number)[:16]
+        if v.id in seen or not DOC_NO.match(no):
+            continue
+        seen.add(v.id)
+        out.append({'InvNo': no, 'InvDt': (v.reference_date or v.voucher_date).strftime('%d/%m/%Y')})
+    return out[:100]
+
+
 def einvoice_json(voucher):
     settings = _settings(voucher.tenant)
     d = document(voucher, settings)
     party = voucher.party_ledger
     errors = []
-    if voucher.voucher_type not in (VoucherType.SALES, VoucherType.CREDIT_NOTE, VoucherType.DEBIT_NOTE):
-        errors.append('E-invoices are made for Sales invoices and Credit / Debit Notes.')
+    if voucher.voucher_type == VoucherType.DEBIT_NOTE:
+        errors.append("A debit note to a supplier is not e-invoiced — the supplier's credit note is the GST document.")
+    elif not einvoiceable(voucher):
+        errors.append('E-invoices are made for Sales invoices and Credit Notes.')
     if not d['registered']:
         errors.append('The customer has no 15-character GSTIN — e-invoices are only for B2B supplies.')
     branch = voucher.branch if voucher.branch_id and voucher.branch.gstin else None
@@ -640,7 +673,7 @@ def einvoice_json(voucher):
     payload = {
         'Version': '1.1',
         'TranDtls': {'TaxSch': 'GST', 'SupTyp': 'B2B', 'RegRev': 'N', 'EcmGstin': None, 'IgstOnIntra': 'N'},
-        'DocDtls': {'Typ': {'SALES': 'INV', 'CREDIT_NOTE': 'CRN', 'DEBIT_NOTE': 'DBN'}.get(voucher.voucher_type, 'INV'),
+        'DocDtls': {'Typ': EINVOICE_DOC_TYPES.get(voucher.voucher_type, 'INV'),
                     'No': d['number'], 'Dt': d['date'].strftime('%d/%m/%Y')},
         'SellerDtls': seller,
         'BuyerDtls': {'Gstin': d['gstin'], 'LglNm': party.name if party else '', 'TrdNm': party.name if party else '', 'Pos': d['pos'],
@@ -657,6 +690,10 @@ def einvoice_json(voucher):
         'ValDtls': {'AssVal': f(d['taxable']), 'CgstVal': f(d['cgst']), 'SgstVal': f(d['sgst']), 'IgstVal': f(d['igst']),
                     'CesVal': f(d['cess']), 'Discount': 0, 'OthChrg': 0, 'RndOffAmt': f(round_off), 'TotInvVal': f(voucher.amount)},
     }
+    if voucher.voucher_type == VoucherType.CREDIT_NOTE:
+        preceding = _preceding_invoices(voucher)
+        if preceding:
+            payload['RefDtls'] = {'PrecDocDtls': preceding}
     return payload, errors
 
 

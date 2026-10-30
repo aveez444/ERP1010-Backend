@@ -506,6 +506,63 @@ class EInvoiceTests(Phase3Base):
         self.assertEqual(seen['invoice']['DocDtls']['No'], 'INV-7')
         self.assertEqual(seen['invoice']['ValDtls']['TotInvVal'], 11800.0)
 
+    def credit_note(self, ref, against=None):
+        s = get_settings(self.tenant)
+        meta = {'mode': 'invoice', 'interState': False, 'items': [{'ledger': self.sales, 'description': 'Pipes returned', 'hsn': '7306', 'qty': '1',
+                                                                   'unit': 'MTR', 'rate': '1000', 'amount': '1000', 'gst_rate': '18'}]}
+        bill = {'bill_type': 'AGST_REF', 'bill_reference': against} if against else {'bill_type': 'ON_ACCOUNT'}
+        vid = self.draft('CREDIT_NOTE', [self.line(self.customer, 'CR', 1180, **bill), self.line(self.sales, 'DR', 1000),
+                                         self.line(str(s.output_cgst_ledger_id), 'DR', 90), self.line(str(s.output_sgst_ledger_id), 'DR', 90)],
+                         entry_meta=meta, reference_number=ref)
+        return self.submit(vid)['id']
+
+    def test_credit_note_is_a_crn_with_the_original_invoice(self):
+        cn = self.credit_note('CN-1', against='INV-7')
+        data = self.client.get(f'/api/finance/gst/einvoice/{cn}/').data
+        self.assertEqual(data['errors'], [])
+        self.assertEqual(data['payload']['DocDtls']['Typ'], 'CRN')
+        sale = Voucher.objects.get(pk=self.sale_id)
+        self.assertEqual(data['payload']['RefDtls'], {'PrecDocDtls': [{'InvNo': 'INV-7', 'InvDt': sale.voucher_date.strftime('%d/%m/%Y')}]})
+        on_account = self.client.get(f'/api/finance/gst/einvoice/{self.credit_note("CN-2")}/').data
+        self.assertNotIn('RefDtls', on_account['payload'])                              # nothing to point to: optional on the portal
+
+        s = get_settings(self.tenant)
+        s.gsp_mode = 'SANDBOX'
+        s.save()
+        res = self.client.post(f'/api/finance/gsp/{cn}/irn/', format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        fy = f'{self.fy_start.year}-{str(self.fy_start.year + 1)[2:]}'
+        self.assertEqual(res.data['irn'], gsp.irn_for(HO_GSTIN, fy, 'CRN', 'CN-1'))
+        self.assertEqual(EInvoice.objects.get(voucher_id=cn).payload['RefDtls']['PrecDocDtls'][0]['InvNo'], 'INV-7')
+
+    def test_supplier_debit_note_is_never_e_invoiced(self):
+        s = get_settings(self.tenant)
+        self.submit(self.draft('PURCHASE', [self.line(self.vendor, 'CR', 11800, bill_type='NEW_REF', bill_reference='SK/1'),
+                                            self.line(self.purchase, 'DR', 10000), self.line(str(s.input_cgst_ledger_id), 'DR', 900),
+                                            self.line(str(s.input_sgst_ledger_id), 'DR', 900)], reference_number='SK/1'))
+        dn = self.submit(self.draft('DEBIT_NOTE', [self.line(self.vendor, 'DR', 1180, bill_type='AGST_REF', bill_reference='SK/1'),
+                                                   self.line(self.purchase, 'CR', 1000), self.line(str(s.input_cgst_ledger_id), 'CR', 90),
+                                                   self.line(str(s.input_sgst_ledger_id), 'CR', 90)], reference_number='DN-1'))['id']
+        data = self.client.get(f'/api/finance/gst/einvoice/{dn}/').data
+        self.assertIn("A debit note to a supplier is not e-invoiced — the supplier's credit note is the GST document.", data['errors'])
+        self.assertEqual(self.client.get(f'/api/finance/gst/einvoice/{dn}/?download=1').status_code, 400)
+        self.assertEqual(self.client.post(f'/api/finance/gst/einvoice/{dn}/', {'irn': 'b' * 64}, format='json').status_code, 400)
+        s.gsp_mode = 'SANDBOX'
+        s.save()
+        self.assertEqual(self.client.post(f'/api/finance/gsp/{dn}/irn/', format='json').status_code, 400)
+        self.assertFalse(EInvoice.objects.filter(voucher_id=dn).exists())
+        period = self.today.strftime('%Y-%m')
+        listed = lambda: {r['id'] for r in self.client.get(f'/api/finance/gst/invoices/?period={period}').data}
+        self.assertNotIn(dn, listed())
+
+        # One e-invoiced before the block stays visible, and its IRN can still be recorded as cancelled.
+        EInvoice.objects.create(tenant=self.tenant, voucher_id=dn, irn='b' * 64, created_by=self.manager)
+        self.assertIn(dn, listed())
+        res = self.client.post(f'/api/finance/gst/einvoice/{dn}/', {'is_cancelled': True}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertTrue(EInvoice.objects.get(voucher_id=dn).is_cancelled)
+        self.assertEqual(EInvoice.objects.get(voucher_id=dn).payload, {})                # the old record is not rewritten as an invoice
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 class MobileTests(Phase3Base):
