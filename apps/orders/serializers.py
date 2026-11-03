@@ -128,6 +128,7 @@ class OrderAcknowledgementSerializer(
     sales_rep_name = serializers.SerializerMethodField(read_only=True)
     assigned_to_name = serializers.SerializerMethodField(read_only=True)
     regional_manager_name = serializers.SerializerMethodField(read_only=True)
+    proposal_engineer_name = serializers.SerializerMethodField(read_only=True)
     created_by_name = serializers.SerializerMethodField(read_only=True)
     po_attachment_url = serializers.SerializerMethodField(read_only=True)
 
@@ -150,6 +151,13 @@ class OrderAcknowledgementSerializer(
         if u:
             full = f"{u.first_name or ''} {u.last_name or ''}".strip()
             return full or u.username
+        return None
+
+    def get_proposal_engineer_name(self, obj):
+        eng = obj.quotation.enquiry.proposal_engineer if obj.quotation and obj.quotation.enquiry else None
+        if eng:
+            full = f"{eng.first_name or ''} {eng.last_name or ''}".strip()
+            return full or eng.username
         return None
 
     def get_created_by_name(self, obj):

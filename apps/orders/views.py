@@ -35,7 +35,8 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
                 Q(quotation__enquiry__assigned_to=self.request.user) |
                 Q(quotation__enquiry__created_by=self.request.user) |
                 Q(quotation__enquiry__sales_rep=self.request.user) |
-                Q(quotation__enquiry__regional_manager=self.request.user)
+                Q(quotation__enquiry__regional_manager=self.request.user) |
+                Q(quotation__enquiry__proposal_engineer=self.request.user)
             ).distinct()
 
         oa_number = self.request.query_params.get("oa_number")
@@ -61,7 +62,7 @@ class OrderAcknowledgementViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         if tenant_user and tenant_user.role == 'employee':
             enq = instance.quotation.enquiry
-            allowed_users = [enq.assigned_to, enq.created_by, enq.sales_rep, enq.regional_manager]
+            allowed_users = [enq.assigned_to, enq.created_by, enq.sales_rep, enq.regional_manager, enq.proposal_engineer]
             if self.request.user not in allowed_users:
                 raise PermissionDenied("You can only update OAs assigned to or created by your team.")
 
@@ -292,7 +293,8 @@ class OrderViewSet(ModelPermissionMixin, TenantModelViewSet):
                 Q(oa__quotation__enquiry__assigned_to=self.request.user) |
                 Q(oa__quotation__enquiry__created_by=self.request.user) |
                 Q(oa__quotation__enquiry__sales_rep=self.request.user) |
-                Q(oa__quotation__enquiry__regional_manager=self.request.user)
+                Q(oa__quotation__enquiry__regional_manager=self.request.user) |
+                Q(oa__quotation__enquiry__proposal_engineer=self.request.user)
             ).distinct()
 
         return queryset

@@ -24,7 +24,7 @@ from .serializers import (
 class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
 
     queryset = Enquiry.objects.select_related(
-        'customer', 'assigned_to', 'created_by', 'sales_rep', 'regional_manager'
+        'customer', 'assigned_to', 'created_by', 'sales_rep', 'regional_manager', 'proposal_engineer'
     ).prefetch_related('follow_ups', 'follow_ups__follow_up_by')
     serializer_class = EnquirySerializer
     permission_classes = [IsAuthenticated]
@@ -58,7 +58,8 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
                 Q(assigned_to=self.request.user) |
                 Q(created_by=self.request.user) |
                 Q(sales_rep=self.request.user) |
-                Q(regional_manager=self.request.user)
+                Q(regional_manager=self.request.user) |
+                Q(proposal_engineer=self.request.user)
             )
         return queryset
 
@@ -170,7 +171,8 @@ class EnquiryViewSet(ModelPermissionMixin, TenantModelViewSet):
             'due_date', 'target_submission_date', 'prospective_value', 'currency',
             'region', 'regional_manager', 'rejection_reason', 'emd_amount', 'dd_pbg',
             'emd_due_date', 'tender_number', 'transaction_id', 'emd_return_amount',
-            'emd_return_date', 'enquiry_date'
+            'emd_return_date', 'enquiry_date', 'sales_rep', 'proposal_engineer',
+            'division', 'order_type'
         ]
         
         for field in allowed_fields:

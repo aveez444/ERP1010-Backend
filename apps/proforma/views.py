@@ -1,3 +1,4 @@
+from django.db.models import Q
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -27,7 +28,11 @@ class ProformaInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
 
         if tenant_user and tenant_user.role == 'employee':
             queryset = queryset.filter(
-                order__oa__quotation__enquiry__assigned_to=self.request.user
+                Q(order__oa__quotation__enquiry__assigned_to=self.request.user) |
+                Q(order__oa__quotation__enquiry__created_by=self.request.user) |
+                Q(order__oa__quotation__enquiry__sales_rep=self.request.user) |
+                Q(order__oa__quotation__enquiry__regional_manager=self.request.user) |
+                Q(order__oa__quotation__enquiry__proposal_engineer=self.request.user)
             )
 
         # ?status=DRAFT  or  ?status=SENT,PARTIAL,PAID
@@ -51,8 +56,10 @@ class ProformaInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
             tenant=self.request.tenant
         ).first()
         if tenant_user and tenant_user.role == 'employee':
-            if instance.order.oa.quotation.enquiry.assigned_to != self.request.user:
-                raise PermissionDenied('You can only modify proforma invoices assigned to you.')
+            enq = instance.order.oa.quotation.enquiry
+            allowed = [enq.assigned_to, enq.created_by, enq.sales_rep, enq.regional_manager, enq.proposal_engineer]
+            if self.request.user not in allowed:
+                raise PermissionDenied('You can only modify proforma invoices assigned to your team.')
 
     def perform_update(self, serializer):
         self._check_employee_permission(self.get_object())
