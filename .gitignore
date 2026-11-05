@@ -30,3 +30,7 @@ staticfiles/
 # OS files
 .DS_Store
 Thumbs.db
+# HR source data and import reports hold personal data (PAN, Aadhaar, bank, salary) - never commit
+data_imports/**/HR_data.*
+data_imports/**/hr_import_report_*.csv
+data_imports/**/hr_salary_review_*.csv
