@@ -300,6 +300,8 @@ class DeclarationView(HrView):
             qs = m.TaxDeclaration.objects.filter(tenant=request.tenant, fy_start=self._fy(request)).select_related('employee')
             return ok(S.DeclarationSer(qs, many=True).data)
         emp = target_employee(self.ctx, request, 'payroll.view')
+        if not self.ctx.is_self(emp.id):
+            self.ctx.require('payroll.view')        # line managers see their team, but not its tax and salary figures
         fy = self._fy(request)
         decl, _ = m.TaxDeclaration.objects.get_or_create(tenant=request.tenant, employee=emp, fy_start=fy,
                                                          defaults={'regime': emp.tax_regime})

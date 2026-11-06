@@ -133,8 +133,12 @@ class GoalViewSet(HrCrud):
         if not (_can_manage_goal(self.ctx, g) or (own and g.status in ('DRAFT', 'PENDING'))):
             raise PermissionDenied('Ask your manager to change an approved goal.')
         resp = super().update(request, *args, **kwargs)
-        performance.refresh_goal(self.get_object())
-        return resp
+        goal = self.get_object()
+        if own and g.status == 'DRAFT' and request.data.get('status') in ('PENDING', 'ACTIVE'):     # status is read-only: the owner can only send a draft on
+            goal.status = 'PENDING' if goal.employee.reporting_manager_id else 'ACTIVE'
+            goal.save(update_fields=['status'])
+        performance.refresh_goal(goal)
+        return ok(S.GoalSer(goal, context={'request': request}).data) if own else resp
 
     def destroy(self, request, *args, **kwargs):
         g = self.get_object()
@@ -216,6 +220,9 @@ class AppraisalViewSet(HrCrud):
     serializer_class = S.AppraisalSer
     http_method_names = ['get', 'post']
 
+    def create(self, request, *args, **kwargs):
+        return bad('Reviews are created by launching the review cycle.', 405)
+
     def get_queryset(self):
         ctx = self.ctx
         qs = m.Appraisal.objects.filter(tenant=self.request.tenant).select_related('employee', 'employee__designation', 'employee__department', 'reviewer', 'cycle')
@@ -251,7 +258,8 @@ class AppraisalViewSet(HrCrud):
             data['feedback_360'] = [{'relation': f.relation, 'ratings': f.ratings, 'message': f.message} for f in fb.filter(is_private=False)]
         data['kudos'] = S.FeedbackSer(m.Feedback.objects.filter(receiver=a.employee, kind='KUDOS', created_at__date__gte=a.cycle.start_date,
                                                                 created_at__date__lte=a.cycle.end_date), many=True).data
-        data['one_on_ones'] = S.OneOnOneSer(m.OneOnOne.objects.filter(employee=a.employee, date__gte=a.cycle.start_date, date__lte=a.cycle.end_date), many=True).data if reviewer else []
+        data['one_on_ones'] = S.OneOnOneSer(m.OneOnOne.objects.filter(employee=a.employee, date__gte=a.cycle.start_date, date__lte=a.cycle.end_date), many=True,
+                                            context={'request': request, 'ctx': ctx}).data if reviewer else []
         data['rating_labels'] = performance.RATING_LABELS
         data['is_self'] = own
         data['is_reviewer'] = bool(reviewer) and not own
@@ -322,14 +330,15 @@ class FeedbackViewSet(HrCrud):
         if box == 'wall':
             return qs.filter(kind='KUDOS', is_private=False)[:100]
         if box == 'received':
-            return qs.filter(receiver=ctx.employee, status='SUBMITTED').filter(Q(is_private=False) | Q(kind='REVIEW_360'))
+            return qs.filter(receiver=ctx.employee, status='SUBMITTED', is_private=False)
         if box == 'given':
             return qs.filter(giver=ctx.employee)
         if box == 'requests':
             return qs.filter(giver=ctx.employee, status='REQUESTED')
         if box == 'team':
             ids = ctx.visible_ids('performance.view_all')
-            return qs.filter(receiver_id__in=ids) if ids is not None else qs
+            qs = qs.filter(receiver_id__in=ids) if ids is not None else qs
+            return qs.exclude(receiver=ctx.employee) if ctx.employee else qs   # my own private feedback stays hidden from me
         return qs.none()
 
     def create(self, request, *args, **kwargs):
@@ -403,12 +412,7 @@ class OneOnOneViewSet(HrCrud):
                f'{serializer.instance.date:%d %b}: {serializer.instance.agenda[:120]}', 'performance/one-on-ones', 'one_on_one')
 
     def list(self, request, *args, **kwargs):
-        rows = S.OneOnOneSer(self.get_queryset(), many=True).data
-        me = self.ctx.employee
-        for r in rows:
-            if not me or r['manager'] != me.id:
-                r['private_notes'] = ''
-        return ok(rows)
+        return ok(S.OneOnOneSer(self.get_queryset(), many=True, context=self.get_serializer_context()).data)
 
     def perform_update(self, serializer):
         o = serializer.instance
@@ -443,3 +447,8 @@ class PipViewSet(HrCrud):
         if not (self.ctx.can('performance.manage') or o.employee_id in self.ctx.team_ids):
             raise PermissionDenied
         serializer.save()
+
+    def perform_destroy(self, instance):
+        if not (self.ctx.can('performance.manage') or instance.employee_id in self.ctx.team_ids):
+            raise PermissionDenied
+        super().perform_destroy(instance)

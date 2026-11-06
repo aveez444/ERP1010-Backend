@@ -26,6 +26,8 @@ D = Decimal
 
 
 class Base(TestCase):
+    json = 'application/json'
+
     def setUp(self):
         timezone.activate(IST)
         self.t = Tenant.objects.create(company_name='Test Co', subdomain='testco')
@@ -474,3 +476,88 @@ class SafetyTests(Base):
         r = self.api('asha').get('/api/hr/me/')
         self.assertEqual(r.json()['today'], str(timezone.now().astimezone(IST).date()))
         self.assertEqual(timezone.get_current_timezone_name(), 'UTC')
+
+
+class PermissionRegressionTests(Base):
+    """Each of these was once possible through the API."""
+
+    def test_nobody_creates_an_appraisal_directly(self):
+        cy = m.ReviewCycle.objects.create(tenant=self.t, name='C', start_date=date(2026, 1, 1), end_date=date(2026, 12, 31))
+        r = self.api('asha').post('/api/hr/performance/appraisals/', {'cycle': cy.id, 'employee': self.emp.id, 'final_rating': '5.0',
+                                                                      'increment_pct': '50.00'}, content_type=self.json)
+        self.assertEqual(r.status_code, 405)
+        self.assertFalse(m.Appraisal.objects.exists())
+
+    def test_manager_cannot_finalise_a_resignation(self):
+        sep = people.resign(self.emp, {'kind': 'RESIGNATION'}, self.emp.user)
+        c = self.api('boss')
+        self.assertEqual(c.post(f'/api/hr/exits/{sep.id}/decide/', {'approve': True}, content_type=self.json).json()['status'], 'MANAGER_APPROVED')
+        self.assertEqual(c.post(f'/api/hr/exits/{sep.id}/decide/', {'approve': True}, content_type=self.json).status_code, 400)
+        self.emp.refresh_from_db()
+        self.assertEqual(self.emp.status, 'ACTIVE')
+        self.assertEqual(self.api('hr').post(f'/api/hr/exits/{sep.id}/decide/', {'approve': True}, content_type=self.json).json()['status'], 'APPROVED')
+
+    def test_completed_exit_cannot_be_decided_again(self):
+        sep = people.resign(self.emp, {'kind': 'RESIGNATION'}, self.emp.user)
+        c = self.api('hr')
+        c.post(f'/api/hr/exits/{sep.id}/decide/', {'approve': True}, content_type=self.json)
+        c.post(f'/api/hr/exits/{sep.id}/complete/', {}, content_type=self.json)
+        self.assertEqual(c.post(f'/api/hr/exits/{sep.id}/decide/', {'approve': True}, content_type=self.json).status_code, 400)
+        self.emp.refresh_from_db()
+        self.assertEqual(self.emp.status, 'SEPARATED')
+
+    def test_only_manager_or_hr_deletes_an_improvement_plan(self):
+        p = m.ImprovementPlan.objects.create(tenant=self.t, employee=self.emp, start_date=today(), end_date=today(), reason='x')
+        self.assertEqual(self.api('asha').delete(f'/api/hr/performance/pips/{p.id}/').status_code, 403)
+        self.assertTrue(m.ImprovementPlan.objects.filter(id=p.id).exists())
+        self.assertEqual(self.api('boss').delete(f'/api/hr/performance/pips/{p.id}/').status_code, 204)
+
+    def test_private_one_on_one_notes_stay_with_the_manager(self):
+        o = m.OneOnOne.objects.create(tenant=self.t, manager=self.boss, employee=self.emp, date=today(), private_notes='SECRET')
+        c = self.api('asha')
+        self.assertEqual(c.get('/api/hr/performance/one-on-ones/').json()[0]['private_notes'], '')
+        self.assertEqual(c.get(f'/api/hr/performance/one-on-ones/{o.id}/').json()['private_notes'], '')
+        self.assertEqual(c.patch(f'/api/hr/performance/one-on-ones/{o.id}/', {'mood': 4}, content_type=self.json).json()['private_notes'], '')
+        boss = self.api('boss')
+        self.assertEqual(boss.get('/api/hr/performance/one-on-ones/').json()[0]['private_notes'], 'SECRET')
+        self.assertEqual(boss.get(f'/api/hr/performance/one-on-ones/{o.id}/').json()['private_notes'], 'SECRET')
+
+    def test_private_feedback_is_hidden_from_the_receiver(self):
+        m.Feedback.objects.create(tenant=self.t, kind='REVIEW_360', giver=self.boss, receiver=self.emp, status='SUBMITTED', is_private=True, message='private')
+        c = self.api('asha')
+        self.assertEqual(c.get('/api/hr/performance/feedback/', {'box': 'received'}).json(), [])
+        self.assertEqual(c.get('/api/hr/performance/feedback/', {'box': 'team'}).json(), [])
+        self.assertEqual(len(self.api('boss').get('/api/hr/performance/feedback/', {'box': 'team'}).json()), 1)
+
+    def test_owner_cannot_approve_own_goal(self):
+        g = m.Goal.objects.create(tenant=self.t, employee=self.emp, title='G', status='PENDING', start_date=today(), due_date=today() + timedelta(days=30))
+        c = self.api('asha')
+        self.assertEqual(c.patch(f'/api/hr/performance/goals/{g.id}/', {'status': 'ACTIVE'}, content_type=self.json).status_code, 200)
+        g.refresh_from_db()
+        self.assertEqual(g.status, 'PENDING')
+        g.status = 'DRAFT'
+        g.save()
+        self.assertEqual(c.patch(f'/api/hr/performance/goals/{g.id}/', {'status': 'ACTIVE'}, content_type=self.json).json()['status'], 'PENDING')
+
+    def test_manager_cannot_read_team_tax_declaration(self):
+        self.assertEqual(self.api('boss').get('/api/hr/payroll/declaration/', {'employee': self.emp.id}).status_code, 403)
+        self.assertEqual(self.api('asha').get('/api/hr/payroll/declaration/').status_code, 200)
+        self.assertEqual(self.api('hr').get('/api/hr/payroll/declaration/', {'employee': self.emp.id}).status_code, 200)
+
+
+class EmployeeCodeTests(Base):
+    def test_empty_code_takes_the_next_number(self):
+        c = self.api('hr')
+        body = {'first_name': 'New', 'date_of_joining': '2026-01-01'}
+        first = c.post('/api/hr/employees/', body, content_type=self.json)
+        self.assertEqual(first.status_code, 201, first.content)
+        second = c.post('/api/hr/employees/', {**body, 'employee_code': ''}, content_type=self.json)
+        self.assertEqual(second.status_code, 201, second.content)
+        self.assertTrue(first.json()['employee_code'].startswith('EMP'))
+        self.assertNotEqual(first.json()['employee_code'], second.json()['employee_code'])
+
+    def test_typed_code_is_kept_and_cannot_be_blanked_later(self):
+        c = self.api('hr')
+        r = c.post('/api/hr/employees/', {'first_name': 'New', 'date_of_joining': '2026-01-01', 'employee_code': 'X1'}, content_type=self.json)
+        self.assertEqual(r.json()['employee_code'], 'X1')
+        self.assertEqual(c.patch(f"/api/hr/employees/{r.json()['id']}/", {'employee_code': ''}, content_type=self.json).status_code, 400)

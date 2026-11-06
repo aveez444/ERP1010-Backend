@@ -128,6 +128,7 @@ class EmployeeSer(TenantScoped):
         model = m.Employee
         exclude = ('tenant',)
         read_only_fields = ('user', 'photo', 'created_at', 'updated_at')
+        extra_kwargs = {'employee_code': {'required': False, 'allow_blank': True}}   # empty = next number (people.create_employee)
 
     def get_photo_url(self, o):
         return o.photo.url if o.photo else None
@@ -145,6 +146,8 @@ class EmployeeSer(TenantScoped):
         return data
 
     def validate(self, attrs):
+        if self.instance and not attrs.get('employee_code', True):
+            raise serializers.ValidationError({'employee_code': 'An existing employee must keep a code.'})
         mgr = attrs.get('reporting_manager')
         if mgr and self.instance and mgr.id == self.instance.id:
             raise serializers.ValidationError({'reporting_manager': 'Someone cannot report to themselves.'})
@@ -465,7 +468,7 @@ class GoalSer(TenantScoped):
     class Meta:
         model = m.Goal
         exclude = ('tenant',)
-        read_only_fields = ('progress', 'health', 'approved_by', 'created_by', 'last_checkin_at', 'manager_rating', 'manager_comment')
+        read_only_fields = ('status', 'progress', 'health', 'approved_by', 'created_by', 'last_checkin_at', 'manager_rating', 'manager_comment')
 
     def get_expected(self, o):
         from .performance import expected_pct
@@ -524,6 +527,14 @@ class OneOnOneSer(TenantScoped):
     class Meta:
         model = m.OneOnOne
         exclude = ('tenant',)
+
+    def to_representation(self, o):
+        data = super().to_representation(o)
+        ctx = self.context.get('ctx')
+        me = ctx.employee if ctx else None
+        if not me or o.manager_id != me.id:
+            data['private_notes'] = ''      # only the manager who wrote them
+        return data
 
 
 class PipSer(TenantScoped):

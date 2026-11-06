@@ -47,6 +47,10 @@ class SeparationViewSet(HrCrud):
         is_hr = self.ctx.can('employee.manage')
         if not is_hr and emp.id not in self.ctx.team_ids:
             raise PermissionDenied
+        if sep.status not in ('SUBMITTED', 'MANAGER_APPROVED'):
+            return bad('This exit is already decided.')
+        if not is_hr and sep.status != 'SUBMITTED':
+            return bad('You have already accepted this. It is waiting for HR.')
         if not approve:
             sep.status = 'REJECTED'
             sep.hr_note = request.data.get('note', '')[:300]
