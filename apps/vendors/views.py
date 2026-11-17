@@ -73,6 +73,39 @@ class VendorViewSet(ModelPermissionMixin, TenantModelViewSet):
             return VendorListSerializer
         return VendorDetailSerializer
 
+    @action(detail=False, methods=['get'])
+    def stats(self, request):
+        """
+        Get vendor statistics without pagination limitations.
+        """
+        qs = Vendor.objects.filter(tenant=self.request.tenant)
+
+        category = request.query_params.get('category')
+        vendor_type = request.query_params.get('vendor_type')
+        is_approved = request.query_params.get('is_approved')
+        search = request.query_params.get('search')
+
+        if category:
+            qs = qs.filter(category=category.upper())
+        if vendor_type:
+            qs = qs.filter(vendor_type=vendor_type.upper())
+        if is_approved is not None:
+            qs = qs.filter(is_approved=(is_approved.lower() == 'true'))
+        if search:
+            qs = qs.filter(Q(name__icontains=search) | Q(vendor_code__icontains=search))
+
+        total = qs.count()
+        active = qs.filter(status='ACTIVE').count()
+        inactive = qs.filter(status='INACTIVE').count()
+        blacklisted = qs.filter(status='BLACKLISTED').count()
+
+        return Response({
+            'total': total,
+            'active': active,
+            'inactive': inactive,
+            'blacklisted': blacklisted,
+        })
+
     # ─────────────────────────────────────────────────────────────────────
     # Approve
     # ─────────────────────────────────────────────────────────────────────

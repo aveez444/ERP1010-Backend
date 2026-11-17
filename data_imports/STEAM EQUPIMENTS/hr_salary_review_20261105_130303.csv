@@ -1,0 +1,100 @@
+﻿employee_code,name,result,old_monthly_total,gross_monthly,old_erp_pf,new_pf_employee,employer_pf,employer_esi,ctc_annual,notes
+5,Sameer Ashok Sorte,created,275000.00,275000,0.00,0,0,0,3300000,Basic is 40% of gross - PF uses the 50% wage rule
+27,Nazir Jani Dharwad,created,50578.00,50578,0.00,0,0,0,606936,Basic is 40% of gross - PF uses the 50% wage rule
+21,Jaffer Noor Syed Syed,created,85000.00,85000,0.00,0,0,0,1020000,Basic is 40% of gross - PF uses the 50% wage rule
+1,Rasheed Noor Syed,created,50000.00,50000,0.00,0,0,0,600000,Basic is 35% of gross - PF uses the 50% wage rule
+3,Nayab Yusuf Syed,created,60000.00,60000,0.00,0,0,0,720000,Basic is 35% of gross - PF uses the 50% wage rule
+15,Sameer Abdul Shaikh,created,16698.00,16698,1403.00,1002,1002,543,218916,PF changes from Rs 1403.00 to Rs 1002 (12% of the actual PF wage); Basic is 40% of gross - PF uses the 50% wage rule
+18,Najib Nizam Patel,created,38962.00,38962,1800.00,1800,1800,0,489144,Basic is 40% of gross - PF uses the 50% wage rule
+14,Huzefa Rafique Syed,created,36529.00,36529,1800.00,1800,1800,0,459948,Basic is 40% of gross - PF uses the 50% wage rule
+13,Kadeer Shabbir Shaikh,created,33000.00,33000,0.00,0,0,0,396000,Basic is 40% of gross - PF uses the 50% wage rule
+19,Matin Ahmed Khan,created,45920.00,45920,1800.00,1800,1800,0,572640,Basic is 40% of gross - PF uses the 50% wage rule
+20,Naushad Pasha Pasha,created,55344.00,55344,0.00,0,0,0,664128,Basic is 40% of gross - PF uses the 50% wage rule
+203,Arvind Hareshbhai Lakhani,created,200000.00,200000,0.00,0,0,0,2400000,Basic is 40% of gross - PF uses the 50% wage rule
+37,Rukmin Panchal,created,16720.00,16720,1404.00,1003,1003,544,219204,PF changes from Rs 1404.00 to Rs 1003 (12% of the actual PF wage); Basic is 40% of gross - PF uses the 50% wage rule
+52,Imran Hussain Shaikh,created,24353.00,24353,1800.00,1461,1461,0,309768,PF changes from Rs 1800.00 to Rs 1461 (12% of the actual PF wage); Basic is 40% of gross - PF uses the 50% wage rule
+16,Khalique Abdul Hamid Ansari,created,70000.00,70000,1800.00,1800,1800,0,861600,Basic is 40% of gross - PF uses the 50% wage rule
+39,Mahavir Suresh Ladge,created,200000.00,200000,0.00,0,0,0,2400000,Basic is 40% of gross - PF uses the 50% wage rule
+73,Anwar Fakir Hussain Sayyed,created,30613.00,30613,0.00,0,0,0,367356,Basic is 40% of gross - PF uses the 50% wage rule
+93,Mahendra Shivaji Kale,created,82500.00,82500,0.00,0,0,0,990000,Basic is 40% of gross - PF uses the 50% wage rule
+102,Abdul Imran Abdul Kareem,created,38709.00,38709,0.00,0,0,0,464508,Basic is 40% of gross - PF uses the 50% wage rule
+222,Yusuf Mohammad Peer Shaikh,created,78000.00,78000,0.00,0,0,0,936000,Basic is 40% of gross - PF uses the 50% wage rule
+104,Rizwan Ahmed Shaikh,created,27500.00,27500,1800.00,1650,1650,0,349800,PF changes from Rs 1800.00 to Rs 1650 (12% of the actual PF wage); Basic is 40% of gross - PF uses the 50% wage rule
+301,Ayesha Naushad Pasha,created,37375.00,37375,0.00,0,0,0,448500,Basic is 40% of gross - PF uses the 50% wage rule
+110,Mohammad Fahad Shahid Ansari,created,27500.00,27500,0.00,0,0,0,330000,Basic is 40% of gross - PF uses the 50% wage rule
+123,Rahil Bashir Maner,created,43315.00,43315,1800.00,1800,1800,0,541380,Basic is 40% of gross - PF uses the 50% wage rule
+230,Manoj Shankar Thaokar,created,75000.00,75000,0.00,0,0,0,900000,Basic is 40% of gross - PF uses the 50% wage rule
+150,Mohammed Azeem Abdul Salam Galsulkar,created,75000.00,75000,0.00,0,0,0,900000,Basic is 40% of gross - PF uses the 50% wage rule
+234,Dina Nath Tripathi,created,80000.00,80000,0.00,0,0,0,960000,Basic is 40% of gross - PF uses the 50% wage rule
+235,Bipin Pratap Singh,created,55000.00,55000,1800.00,1800,1800,0,681600,Basic is 40% of gross - PF uses the 50% wage rule
+155,Sarfaraz Imtiyaz Khan,created,22495.00,22495,1800.00,1350,1350,0,286140,PF changes from Rs 1800.00 to Rs 1350 (12% of the actual PF wage); Basic is 40% of gross - PF uses the 50% wage rule
+157,Saddam Anwar Shaikh,created,18000.00,18000,0.00,0,0,0,216000,Basic is 40% of gross - PF uses the 50% wage rule
+236,Divyanshu Anil kumar singh Kashyap,created,57500.00,57500,0.00,0,0,0,690000,Basic is 40% of gross - PF uses the 50% wage rule
+185,Aabid Hasham Shaikh,created,28750.00,28750,1800.00,1725,1725,0,365700,PF changes from Rs 1800.00 to Rs 1725 (12% of the actual PF wage); Basic is 40% of gross - PF uses the 50% wage rule
+404,Tarun Krishnan Kumar Sharma,created,80000.00,80000,0.00,0,0,0,960000,Basic is 40% of gross - PF uses the 50% wage rule
+264,Abdullah Dastageer Shaikh,created,100000.00,100000,0.00,0,0,0,1200000,Basic is 40% of gross - PF uses the 50% wage rule
+268,Prashant Dhanajirao Sherikar,created,79200.00,79200,0.00,0,0,0,950400,Basic is 40% of gross - PF uses the 50% wage rule
+271,Shrirang Shridhar Bhandiwad,created,200000.00,200000,0.00,0,0,0,2400000,Basic is 40% of gross - PF uses the 50% wage rule
+285,Aadil Mohammed Ali Shaikh,created,22000.00,22000,0.00,0,0,0,264000,
+286,Naushadbi Shaikh,created,16500.00,16500,0.00,0,0,0,198000,Basic is 40% of gross - PF uses the 50% wage rule
+295,Ashwani Kumar,created,50000.00,50000,0.00,0,0,0,600000,Basic is 40% of gross - PF uses the 50% wage rule
+361,Meenadevi Gavande,created,12100.00,12100,0.00,0,0,0,145200,Basic is 40% of gross - PF uses the 50% wage rule
+364,Salman Ejaz Shaikh,created,65000.00,65000,0.00,0,0,0,780000,Basic is 40% of gross - PF uses the 50% wage rule
+375,Nida Rasheed Syed Syed,created,25000.00,25000,0.00,0,0,0,300000,Basic is 40% of gross - PF uses the 50% wage rule
+383,Shaista Aslam Shaikh,created,16675.00,16675,0.00,0,0,0,200100,Basic is 40% of gross - PF uses the 50% wage rule
+389,Shavez Yusuf Shaikh,created,16500.00,16500,0.00,0,0,0,198000,Basic is 40% of gross - PF uses the 50% wage rule
+391,Moinuddin Abdul Shakur Shaikh,created,22978.00,22978,0.00,0,0,0,275736,Basic is 40% of gross - PF uses the 50% wage rule
+395,Santosh Murlee Kumar,created,34500.00,34500,0.00,0,0,0,414000,Basic is 40% of gross - PF uses the 50% wage rule
+396,Akshay Balaso Bhapkar,created,40000.00,40000,0.00,0,0,0,480000,Basic is 40% of gross - PF uses the 50% wage rule
+398,Azam Jalil Vasta,created,100000.00,100000,0.00,0,0,0,1200000,Basic is 40% of gross - PF uses the 50% wage rule
+400,Taufeeq Riyaz Ahmad,created,23000.00,23000,0.00,0,0,0,276000,Basic is 40% of gross - PF uses the 50% wage rule
+428,Jayesh Nareshbhai Makwana,created,37500.00,37500,0.00,0,0,0,450000,Basic is 40% of gross - PF uses the 50% wage rule
+432,Farhan Jafar Jamadar,created,55000.00,55000,0.00,0,0,0,660000,Basic is 40% of gross - PF uses the 50% wage rule
+434,Imran Razeen Shaikh,created,28000.00,28000,0.00,0,0,0,336000,Basic is 40% of gross - PF uses the 50% wage rule
+435,Ramesh Baban Barate,created,44000.00,44000,0.00,0,0,0,528000,Basic is 40% of gross - PF uses the 50% wage rule
+440,Sajid Salim Sayyed,created,20700.00,20700,0.00,0,0,0,248400,Basic is 40% of gross - PF uses the 50% wage rule
+443,Munaf Isak Attar,created,50000.00,50000,0.00,0,0,0,600000,Basic is 40% of gross - PF uses the 50% wage rule
+445,Irfan Subhanalla Shaikh,created,29700.00,29700,0.00,0,0,0,356400,Basic is 40% of gross - PF uses the 50% wage rule
+446,Saif Mansoor Shirgaonkar,created,100000.00,100000,0.00,0,0,0,1200000,Basic is 40% of gross - PF uses the 50% wage rule
+448,Sanjay Dattatary Kadam,created,44000.00,44000,0.00,0,0,0,528000,Basic is 40% of gross - PF uses the 50% wage rule
+455,Fultesh Ashok Kumar Das,created,35200.00,35200,0.00,0,0,0,422400,Basic is 40% of gross - PF uses the 50% wage rule
+458,Ajay Khimajibhai Bhambhi,created,25000.00,25000,0.00,0,0,0,300000,Basic is 40% of gross - PF uses the 50% wage rule
+459,Shoaib Maqbool Alam,created,55000.00,55000,0.00,0,0,0,660000,Basic is 40% of gross - PF uses the 50% wage rule
+462,Jagdish Ramchandra Dalimbkar,created,60500.00,60500,0.00,0,0,0,726000,Basic is 40% of gross - PF uses the 50% wage rule
+464,Shivam Shambhu Sharn Shrinivastva Kumar,created,60000.00,60000,0.00,0,0,0,720000,Basic is 40% of gross - PF uses the 50% wage rule
+470,Narayan Bedekar,created,200000.00,200000,0.00,0,0,0,2400000,Basic is 40% of gross - PF uses the 50% wage rule
+474,Diponkar Uttam Pal,created,35000.00,35000,0.00,0,0,0,420000,Basic is 40% of gross - PF uses the 50% wage rule
+475,Ajit Prakash Holkar,created,35000.00,35000,0.00,0,0,0,420000,Basic is 40% of gross - PF uses the 50% wage rule
+476,Ainul Habib Haroon Inamdar,created,166666.00,166666,0.00,0,0,0,1999992,Basic is 40% of gross - PF uses the 50% wage rule
+477,Sopan Pirappa Shinde,created,36000.00,36000,0.00,0,0,0,432000,Basic is 40% of gross - PF uses the 50% wage rule
+478,Ejaz Anwar Shaikh,created,30000.00,30000,0.00,0,0,0,360000,Basic is 40% of gross - PF uses the 50% wage rule
+483,Owais Mohammad Aarif Shabaz,created,50000.00,50000,0.00,0,0,0,600000,Basic is 40% of gross - PF uses the 50% wage rule
+486,Soham Gopinath Pawar,created,35000.00,35000,0.00,0,0,0,420000,Basic is 40% of gross - PF uses the 50% wage rule
+488,Nitin Hirachand Patil,created,150000.00,150000,0.00,0,0,0,1800000,Basic is 40% of gross - PF uses the 50% wage rule
+490,Amaanulla Abid Maniyar,created,20000.00,20000,0.00,0,0,0,240000,Basic is 40% of gross - PF uses the 50% wage rule
+491,Nitin Vasant Phulpagar,created,45000.00,45000,0.00,0,0,0,540000,Basic is 40% of gross - PF uses the 50% wage rule
+495,Piyush Raman Rai,created,55000.00,55000,0.00,0,0,0,660000,Basic is 40% of gross - PF uses the 50% wage rule
+496,Salman Mushtaq M.Shaikh,created,21000.00,21000,0.00,0,0,0,252000,Basic is 40% of gross - PF uses the 50% wage rule
+498,Abhijeet Bindeshwari Kumar,created,45000.00,45000,0.00,0,0,0,540000,Basic is 40% of gross - PF uses the 50% wage rule
+500,Ameerkhan Yusuf Jamadar,created,18000.00,18000,0.00,0,0,0,216000,Basic is 40% of gross - PF uses the 50% wage rule
+501,Sumitkumar Subhas Panja,created,70000.00,70000,0.00,0,0,0,840000,Basic is 40% of gross - PF uses the 50% wage rule
+502,Kishor Shankar Mane,created,60000.00,60000,0.00,0,0,0,720000,Basic is 40% of gross - PF uses the 50% wage rule
+507,Mohammad Shoaib Usman Shaikh,created,250000.00,250000,0.00,0,0,0,3000000,Basic is 40% of gross - PF uses the 50% wage rule
+509,Muskan Sameer Shaikh,created,15000.00,15000,0.00,0,0,0,180000,Basic is 40% of gross - PF uses the 50% wage rule
+511,Mahamd Altaf Saifan Panjesha,created,22000.00,22000,0.00,0,0,0,264000,Basic is 40% of gross - PF uses the 50% wage rule
+512,Mahendra Namdev Girnekar,created,22000.00,22000,0.00,0,0,0,264000,Basic is 40% of gross - PF uses the 50% wage rule
+515,Naziya Abdul Razzak Bagwan,created,25000.00,25000,0.00,0,0,0,300000,Basic is 40% of gross - PF uses the 50% wage rule
+516,Sheema Shakeel Jamadar,created,25000.00,25000,0.00,0,0,0,300000,Basic is 40% of gross - PF uses the 50% wage rule
+517,Nilesh Santosh Shinde,created,25000.00,25000,0.00,0,0,0,300000,Basic is 40% of gross - PF uses the 50% wage rule
+518,Javed Yasin Sayyad,created,25000.00,25000,0.00,0,0,0,300000,Basic is 40% of gross - PF uses the 50% wage rule
+519,Neeraj Navalkishor Prasad,created,155959.00,155959,0.00,0,0,0,1871508,Basic is 40% of gross - PF uses the 50% wage rule
+520,Anjali Shailendra Khare,created,27000.00,27000,0.00,0,0,0,324000,Basic is 40% of gross - PF uses the 50% wage rule
+521,Aftab Ismail Inamdar,created,35000.00,35000,0.00,0,0,0,420000,Basic is 40% of gross - PF uses the 50% wage rule
+522,Raheman Ismail Mahapole,skipped: no salary in old ERP,0.00,,,,,,,
+523,Zaid Harun Pansare,skipped: no salary in old ERP,0.00,,,,,,,
+524,Mobinoddin Faridoddin Shaikh,created,62000.00,62000,1800.00,1800,1800,0,765600,
+525,Nurul Afatab Alam Emam,created,36566.00,36566,0.00,1800,1800,0,460392,"CHECK PF: old ERP deducted no PF, new payroll will deduct Rs 1800 - untick ""PF applicable"" on the employee if they should stay without PF; ESI marked applicable but gross is above the ESI limit - no ESI"
+526,Khaled Momin,created,148200.00,148200,0.00,1800,1800,0,1800000,"CHECK PF: old ERP deducted no PF, new payroll will deduct Rs 1800 - untick ""PF applicable"" on the employee if they should stay without PF"
+527,Nishant Ajay Kumar Sharma,created,27713.00,27713,0.00,1800,1800,0,354156,"CHECK PF: old ERP deducted no PF, new payroll will deduct Rs 1800 - untick ""PF applicable"" on the employee if they should stay without PF"
+528,Aftab Abdul Mujeeb Husain,created,27713.00,27713,0.00,1800,1800,0,354156,"CHECK PF: old ERP deducted no PF, new payroll will deduct Rs 1800 - untick ""PF applicable"" on the employee if they should stay without PF"
+529,Adarsh Arun Shukla,created,18475.00,18475,0.00,1200,1200,601,243312,"CHECK PF: old ERP deducted no PF, new payroll will deduct Rs 1200 - untick ""PF applicable"" on the employee if they should stay without PF"

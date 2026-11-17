@@ -813,9 +813,10 @@ class ProformaPDFView(APIView):
         if tenant_user and tenant_user.role == 'employee':
             # Navigate safely through relations
             try:
-                assigned_to = proforma.order.oa.quotation.enquiry.assigned_to
-                if assigned_to and assigned_to != request.user:
-                    raise PermissionDenied("You can only view proformas assigned to you.")
+                enq = proforma.order.oa.quotation.enquiry
+                allowed = [enq.assigned_to, enq.created_by, enq.sales_rep, enq.regional_manager, enq.proposal_engineer]
+                if request.user not in allowed:
+                    raise PermissionDenied("You can only view proformas assigned to your team.")
             except AttributeError:
                 # If any relation is missing, employee can't view
                 raise PermissionDenied("You don't have permission to view this proforma.")
@@ -1156,9 +1157,10 @@ class OrderAcknowledgementPDFView(APIView):
 
         if tenant_user and tenant_user.role == 'employee':
             try:
-                assigned_to = oa.quotation.enquiry.assigned_to
-                if assigned_to and assigned_to != request.user:
-                    raise PermissionDenied("You can only view Order Acknowledgements assigned to you.")
+                enq = oa.quotation.enquiry
+                allowed = [enq.assigned_to, enq.created_by, enq.sales_rep, enq.regional_manager, enq.proposal_engineer]
+                if request.user not in allowed:
+                    raise PermissionDenied("You can only view Order Acknowledgements assigned to your team.")
             except AttributeError:
                 raise PermissionDenied("You don't have permission to view this Order Acknowledgement.")
 
@@ -2022,4 +2024,4 @@ class InvoiceDocumentDataView(APIView):
         return Response(serialized_data, status=status.HTTP_200_OK)
 
 
-
+

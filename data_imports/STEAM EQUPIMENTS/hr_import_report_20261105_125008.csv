@@ -1,0 +1,470 @@
+﻿excel_row,old_employee_id,old_code,name,status,result,new_employee_code,notes
+2,1,5,Sameer Ashok Sorte,ACTIVE,created,5,
+3,2,6,Vasant Mangaldas Kanade,SEPARATED,created,6,exit date not in old ERP - used last-modified date
+4,3,33,Mukund Paradkar,SEPARATED,created,33,joining date missing/placeholder in old ERP - please check; exit date not in old ERP - used last-modified date; no phone or e-mail
+7,4,31,Sajid Abbas Shaikh,SEPARATED,created,31,exit date not in old ERP - used last-modified date
+8,5,12,Naqeeb Abbas Shaikh,SEPARATED,created,12,joining date missing/placeholder in old ERP - please check; exit date not in old ERP - used last-modified date
+10,6,8,Ramesh Sabayya Bhandari,SEPARATED,created,8,exit date not in old ERP - used last-modified date
+11,7,22,Trishala Mahaveer Ladge,SEPARATED,created,22,exit date not in old ERP - used last-modified date
+12,8,27,Nazir Jani Dharwad,ACTIVE,created,27,old manager Ashish Ramesh Rindhe has left - set a new one
+13,9,4,Ismatulla Shaikh,SEPARATED,created,4,joining date missing/placeholder in old ERP - please check; exit date not in old ERP - used last-modified date
+15,10,28,Roopa Ramesh Bhandari,SEPARATED,created,28,joining date missing/placeholder in old ERP - please check; exit date not in old ERP - used last-modified date
+18,11,21,Jaffer Noor Syed Syed,ACTIVE,created,21,
+19,12,10,Bashir Mazharuddin Shaikh,SEPARATED,created,10,
+21,13,29,Arati Subhash Pednekar,SEPARATED,created,29,joining date missing/placeholder in old ERP - please check; exit date not in old ERP - used last-modified date
+22,14,201,Amarendu Sanyal,SEPARATED,created,201,
+23,15,202,Gaurangkumar Mr.Pravinchandra Patel,SEPARATED,created,202,
+24,16,35,Satish Shashikant Modgekar,SEPARATED,created,35,exit date not in old ERP - used last-modified date
+27,17,1,Rasheed Noor Syed,ACTIVE,created,1,joining date missing/placeholder in old ERP - please check
+30,18,3,Nayab Yusuf Syed,ACTIVE,created,3,
+33,19,2,Yusuf Waheed Shaikh,SEPARATED,created,2,exit date not in old ERP - used last-modified date
+34,20,7,Naweez Md.Ibrahim Shaikh,SEPARATED,created,7,
+35,21,38,Qadeer Ahmed Dastagir Khanapure,SEPARATED,created,38,joining date missing/placeholder in old ERP - please check; exit date not in old ERP - used last-modified date; no phone or e-mail
+36,22,30,Fatema Mulla,SEPARATED,created,30,joining date missing/placeholder in old ERP - please check; exit date not in old ERP - used last-modified date; no phone or e-mail
+37,23,25,Alim Shaikh,SEPARATED,created,25,exit date not in old ERP - used last-modified date; no phone or e-mail
+38,24,23,Savita Yogesh Divekar,SEPARATED,created,23,exit date not in old ERP - used last-modified date
+39,25,17,Mohd Sami Hanif Khan Khan,SEPARATED,created,17,joining date missing/placeholder in old ERP - please check; exit date not in old ERP - used last-modified date; no phone or e-mail
+41,26,15,Sameer Abdul Shaikh,ACTIVE,created,15,joining date missing/placeholder in old ERP - please check; old manager Ashish Ramesh Rindhe has left - set a new one
+42,27,18,Najib Nizam Patel,ACTIVE,created,18,
+43,28,24,Wasim Azim Qureshi,SEPARATED,created,24,exit date not in old ERP - used last-modified date
+44,29,11,Reshma Abdul Gani Momin,SEPARATED,created,11,joining date missing/placeholder in old ERP - please check
+45,31,14,Huzefa Rafique Syed,ACTIVE,created,14,
+46,32,13,Kadeer Shabbir Shaikh,ACTIVE,created,13,
+47,33,26,Zafer Shabbir Shaikh,SEPARATED,created,26,joining date missing/placeholder in old ERP - please check; exit date not in old ERP - used last-modified date
+50,34,19,Matin Ahmed Khan,ACTIVE,created,19,joining date missing/placeholder in old ERP - please check
+52,35,43,Chandrashekhar Gurueadappa Sarwad,SEPARATED,created,43,exit date not in old ERP - used last-modified date
+53,36,47,Ahmed Khan,SEPARATED,created,47,exit date not in old ERP - used last-modified date; no phone or e-mail
+54,37,20,Naushad Pasha Pasha,ACTIVE,created,20,
+55,38,203,Arvind Hareshbhai Lakhani,ACTIVE,created,203,
+56,39,204,Shetain Yadav Ramnaresh Yadav,SEPARATED,created,204,joining date missing/placeholder in old ERP - please check; exit date not in old ERP - used last-modified date; no phone or e-mail
+58,40,37,Rukmin Panchal,ACTIVE,created,37,joining date missing/placeholder in old ERP - please check; no phone or e-mail
+59,41,50,Shaheen Noor Mohammed Syed,SEPARATED,created,50,
+60,42,52,Imran Hussain Shaikh,ACTIVE,created,52,
+62,43,53,Mohd.Motasim Mohd Shamim Shaikh,SEPARATED,created,53,exit date not in old ERP - used last-modified date
+65,51,51,Naazneen Gaus Sindgi,SEPARATED,created,51,exit date not in old ERP - used last-modified date
+68,52,54,Vishnu Sharda nand Anand,SEPARATED,created,54,
+71,53,55,Abdul Rashid Abdul Aziz Shaikh,SEPARATED,created,55,
+72,54,59,Naeem Mr.Shabbir Mohd.Shaikh Shaikh,SEPARATED,created,59,
+75,55,58,Sultan Noor Mohd Shaikh,SEPARATED,created,58,no phone or e-mail
+76,56,60,Zahid Majid Shaikh,SEPARATED,created,60,
+77,57,205,Ajarudin Akhtarbhai Ansari,SEPARATED,created,205,
+78,58,61,Fahad Rehman Khan,SEPARATED,created,61,exit date not in old ERP - used last-modified date
+79,59,16,Khalique Abdul Hamid Ansari,ACTIVE,created,16,
+82,60,62,Saharul N.Mahammad Islam,SEPARATED,created,62,exit date not in old ERP - used last-modified date
+85,61,206,Maqbul Husain Vali Munshi,SEPARATED,created,206,joining date missing/placeholder in old ERP - please check; exit date not in old ERP - used last-modified date
+86,62,39,Mahavir Suresh Ladge,ACTIVE,created,39,
+87,63,9,Samiulla Inayatulla H.Khan Khan,SEPARATED,created,9,exit date not in old ERP - used last-modified date
+88,64,63,Vasant Sambhaji Sathe,SEPARATED,created,63,exit date not in old ERP - used last-modified date
+90,65,64,Wasim Abdul Basit Shaikh,SEPARATED,created,64,exit date not in old ERP - used last-modified date
+93,66,650,Sachin Sadashiv Patil,SEPARATED,created,650,exit date not in old ERP - used last-modified date
+94,67,66,Tausif Ilyas Shaikh,SEPARATED,created,66,joining date missing/placeholder in old ERP - please check
+95,68,67,Akram Anwar Shaikh,SEPARATED,created,67,
+96,69,207,Prakashbhai Bhanabhai Dhimmar,SEPARATED,created,207,exit date not in old ERP - used last-modified date
+98,70,68,Farhan Abdul Rashid Mulla,SEPARATED,created,68,exit date not in old ERP - used last-modified date
+100,71,69,Mohmmad Moinuddin Ansari Mohsin,SEPARATED,created,69,
+101,72,208,Virendra Kumar Upadhyay,SEPARATED,created,208,exit date not in old ERP - used last-modified date
+102,73,70,Apeksha Nandkumar Shelke,SEPARATED,created,70,exit date not in old ERP - used last-modified date
+103,74,209,Suhas Rameshbhai Solanki,SEPARATED,created,209,
+106,75,71,Arif Irshad Khan,SEPARATED,created,71,exit date not in old ERP - used last-modified date
+108,76,72,Gibran Anjuman Ansari,SEPARATED,created,72,exit date not in old ERP - used last-modified date
+110,77,210,Durgesh Das Shri Sumrandas Magre,SEPARATED,created,210,exit date not in old ERP - used last-modified date
+111,78,65,Vikas Mr.Ashok Gorkh Chaudhari,SEPARATED,created,65,
+112,79,73,Anwar Fakir Hussain Sayyed,ACTIVE,created,73,
+113,80,74,Ilahi.K.N Nazeer Pasha B.T Pasha B.T,SEPARATED,created,74,exit date not in old ERP - used last-modified date
+114,81,75,Shivanand Irappa Karennavar,SEPARATED,created,75,exit date not in old ERP - used last-modified date
+115,82,76,Bhushan Deshmukh,SEPARATED,created,76,exit date not in old ERP - used last-modified date
+116,83,77,Ashish Ramesh Rindhe,SEPARATED,created,77,exit date not in old ERP - used last-modified date
+117,84,78,Masood Mehmood Surve,SEPARATED,created,78,exit date not in old ERP - used last-modified date
+118,85,79,Salim Nasim Khan,SEPARATED,created,79,
+119,86,80,Venu Gopala Krisnamurthy,SEPARATED,created,80,exit date not in old ERP - used last-modified date
+120,89,212,Biswa Mukherjee,SEPARATED,created,212,exit date not in old ERP - used last-modified date; no phone or e-mail
+121,90,213,Nameet Siva Subrahmanyam Komu,SEPARATED,created,213,exit date not in old ERP - used last-modified date
+122,91,81,Supriya Deepak Ghadage,SEPARATED,created,81,exit date not in old ERP - used last-modified date
+125,92,82,Nishant K.Murli Rao,SEPARATED,created,82,exit date not in old ERP - used last-modified date
+128,93,85,Abdul Rehman Iqbal Attar,SEPARATED,created,85,
+129,94,84,Yogesh Arjun Kamble,SEPARATED,created,84,exit date not in old ERP - used last-modified date; no phone or e-mail
+130,95,83,Shivaji S Shirke,SEPARATED,created,83,exit date not in old ERP - used last-modified date
+133,96,86,Zubairuddin Mohammed Zahiruddin Mohammed,SEPARATED,created,86,exit date not in old ERP - used last-modified date
+136,97,214,Rounak Kharait,SEPARATED,created,214,exit date not in old ERP - used last-modified date; no phone or e-mail
+137,98,88,Murali P.K.Krishnamurathy Krishnamurthy,SEPARATED,created,88,exit date not in old ERP - used last-modified date
+138,99,215,K.U Gunesekaran,SEPARATED,created,215,exit date not in old ERP - used last-modified date
+139,100,89,Sushma Brijpal Singh Sharma,SEPARATED,created,89,exit date not in old ERP - used last-modified date; no phone or e-mail
+140,101,90,Mohd. Ahmed Mohd.Javed Ali Ali,SEPARATED,created,90,exit date not in old ERP - used last-modified date
+141,102,216,Sarwar Abdul Qayum Shaheen,SEPARATED,created,216,exit date not in old ERP - used last-modified date
+142,103,91,Vidyaprasad Jeurkar,SEPARATED,created,91,exit date not in old ERP - used last-modified date
+143,104,92,Rutuja Ramesh Nikam,SEPARATED,created,92,exit date not in old ERP - used last-modified date
+144,105,93,Mahendra Shivaji Kale,ACTIVE,created,93,
+145,106,94,Monami Arabinda Kapuria,SEPARATED,created,94,
+146,107,217,Arun Dhar Choudhury,SEPARATED,created,217,exit date not in old ERP - used last-modified date
+147,108,95,Altafhusain Dastageersaab Huddar,SEPARATED,created,95,exit date not in old ERP - used last-modified date
+148,109,96,Mushir Usman Syed,SEPARATED,created,96,exit date not in old ERP - used last-modified date; no phone or e-mail
+149,110,218,Afsar Noor Syed,SEPARATED,created,218,exit date not in old ERP - used last-modified date
+150,111,97,Saif Abdul-Rahim Shaikh,SEPARATED,created,97,exit date not in old ERP - used last-modified date
+152,112,99,Akshay Ramesh Aware,SEPARATED,created,99,exit date not in old ERP - used last-modified date
+153,113,98,Azib Aftab Ahmad Aftab,SEPARATED,created,98,
+156,114,100,Hidayath Ameerjan Ur Rahaman,SEPARATED,created,100,exit date not in old ERP - used last-modified date
+157,115,101,Supriya Dnyandeo Kokare,SEPARATED,created,101,exit date not in old ERP - used last-modified date
+158,116,219,Anup Kumar Shukla,SEPARATED,created,219,exit date not in old ERP - used last-modified date
+159,117,102,Abdul Imran Abdul Kareem,ACTIVE,created,102,no phone or e-mail
+160,118,B012,Kanagaraj R.Velumani Velumani,SEPARATED,created,B012,exit date not in old ERP - used last-modified date
+163,119,xxxx,Arun Mr.H S Shukla Shukla,SEPARATED,created,OLD-119,exit date not in old ERP - used last-modified date
+165,120,103,Preeti Sandeep Byse,SEPARATED,created,103,exit date not in old ERP - used last-modified date
+166,121,1234,Venkat Rao Rao,SEPARATED,created,1234,exit date not in old ERP - used last-modified date
+167,122,220,Liyakath Shabbir Hussain Ali Ahmed,SEPARATED,created,220,exit date not in old ERP - used last-modified date
+168,123,221,Santosh Nabaghana Nahak Nahak,SEPARATED,created,221,exit date not in old ERP - used last-modified date
+169,124,222,Yusuf Mohammad Peer Shaikh,ACTIVE,created,222,
+170,125,1110,Sanjeev Nidagundi,SEPARATED,created,1110,exit date not in old ERP - used last-modified date
+171,126,305,Yaseen Ulla,SEPARATED,created,305,exit date not in old ERP - used last-modified date; no phone or e-mail
+172,127,223,Amit Desai,SEPARATED,created,223,exit date not in old ERP - used last-modified date
+173,128,105,Kamran Babar Mansoor Khan Khan,SEPARATED,created,105,exit date not in old ERP - used last-modified date
+174,129,104,Rizwan Ahmed Shaikh,ACTIVE,created,104,
+175,130,224,Nitin Kaushal,SEPARATED,created,224,exit date not in old ERP - used last-modified date
+176,131,106,Mohammed R.Abdul Khayum Aqueeb,SEPARATED,created,106,exit date not in old ERP - used last-modified date; no phone or e-mail
+177,132,107,Sufiyaan Sayyed,SEPARATED,created,107,
+178,133,108,Kasturi Pijush Kanti Sarkar Sarkar,SEPARATED,created,108,exit date not in old ERP - used last-modified date
+179,134,109,Danish Shakil Shaikh,SEPARATED,created,109,exit date not in old ERP - used last-modified date
+180,137,301,Ayesha Naushad Pasha,ACTIVE,created,301,
+181,138,225,Ranjit Kumar,SEPARATED,created,225,exit date not in old ERP - used last-modified date
+182,139,226,Saurabh Ram Sanehi Kumar,SEPARATED,created,226,
+183,140,110,Mohammad Fahad Shahid Ansari,ACTIVE,created,110,
+184,141,227,Ashim Kumar,SEPARATED,created,227,exit date not in old ERP - used last-modified date
+185,142,111,Komal Govind Sonwane,SEPARATED,created,111,exit date not in old ERP - used last-modified date; no phone or e-mail
+186,143,112,Pranav Pramod Palnitkar,SEPARATED,created,112,exit date not in old ERP - used last-modified date
+187,144,228,Kr Venkatachalam,SEPARATED,created,228,exit date not in old ERP - used last-modified date; no phone or e-mail
+188,145,113,Pushakar Kantilal Parakh,SEPARATED,created,113,exit date not in old ERP - used last-modified date
+189,146,115,Ammad Sayeed Khan,SEPARATED,created,115,exit date not in old ERP - used last-modified date; no phone or e-mail
+190,147,114,Taherim Shafique Sayyed,SEPARATED,created,114,
+191,148,116,Shirin Alshakoor Shaikh,SEPARATED,created,116,exit date not in old ERP - used last-modified date
+192,149,117,Mukthiyar Sayyed mohammad Kazi,SEPARATED,created,117,exit date not in old ERP - used last-modified date
+193,150,118,Naved Abbas Sayyed,SEPARATED,created,118,exit date not in old ERP - used last-modified date
+194,151,119,Sufiyan Idris Ansari,SEPARATED,created,119,exit date not in old ERP - used last-modified date
+195,152,229,Mohammed Kutubuddin Khan Azaharuddin,SEPARATED,created,229,
+196,154,120,Usama Saleem Shaikh Shaikh,SEPARATED,created,120,exit date not in old ERP - used last-modified date
+197,155,121,Siraj Mhamood Shaikh,SEPARATED,created,121,exit date not in old ERP - used last-modified date; no phone or e-mail
+198,156,123,Rahil Bashir Maner,ACTIVE,created,123,
+199,157,124,Kamran Hamid Khan Khan,SEPARATED,created,124,exit date not in old ERP - used last-modified date
+200,158,125,Saurabh Kuldeep Singh Walia Walia,SEPARATED,created,125,exit date not in old ERP - used last-modified date
+201,159,126,Mohammad Abdul Samad Mohd.Shahnawaz Khan,SEPARATED,created,126,
+202,160,127,Vinayak Dileep Salokhe,SEPARATED,created,127,
+203,161,128,Ravindra Ekanth Shendkar,SEPARATED,created,128,
+204,162,230,Manoj Shankar Thaokar,ACTIVE,created,230,
+205,163,231,Mithilesh Kumar Pandey,SEPARATED,created,231,exit date not in old ERP - used last-modified date; no phone or e-mail
+206,164,232,Ashok Hemchandran Kumar,SEPARATED,created,232,exit date not in old ERP - used last-modified date
+209,165,129,Sharmeen Anwar Shaikh,SEPARATED,created,129,exit date not in old ERP - used last-modified date
+210,166,130,Apoorva Manikrao Wankhade,SEPARATED,created,130,exit date not in old ERP - used last-modified date; no phone or e-mail
+211,167,131,Shital Arun Walke,SEPARATED,created,131,
+212,168,132,Samit Yusuf Shaikh,SEPARATED,created,132,exit date not in old ERP - used last-modified date
+213,169,133,Benn Samul Wendell,SEPARATED,created,133,no phone or e-mail
+214,170,134,Musaddique Khan,SEPARATED,created,134,
+215,171,135,Dattatraya Sitaram Kirloskar,SEPARATED,created,135,exit date not in old ERP - used last-modified date
+216,172,136,Dharmesh Kumar,SEPARATED,created,136,exit date not in old ERP - used last-modified date
+217,173,137,SumitAnand Kishor Kumar Varma Verma,SEPARATED,created,137,exit date not in old ERP - used last-modified date
+218,174,138,Rahul Radhakant Mishra,SEPARATED,created,138,exit date not in old ERP - used last-modified date
+219,175,139,Firoj N Nurmahammad Shaikh Shaikh,SEPARATED,created,139,exit date not in old ERP - used last-modified date; no phone or e-mail
+220,176,140,Ankita Anadrao Sherekar,SEPARATED,created,140,exit date not in old ERP - used last-modified date
+221,177,141,Nagendra,SEPARATED,created,141,exit date not in old ERP - used last-modified date; no phone or e-mail
+222,178,142,Balaji Dattatray Wadikar,SEPARATED,created,142,exit date not in old ERP - used last-modified date; no phone or e-mail
+223,179,143,Roushan Kumar Rajesh Kumar Singh Singh,SEPARATED,created,143,exit date not in old ERP - used last-modified date
+224,180,144,Dipti Prasad Dharap Dharap,SEPARATED,created,144,exit date not in old ERP - used last-modified date
+225,181,145,Bhagya Shree Padam Singh Singh,SEPARATED,created,145,exit date not in old ERP - used last-modified date; no phone or e-mail
+226,182,146,Rahul Malhari Narawade,SEPARATED,created,146,
+227,183,147,Aftab Afsar Syed Syed,SEPARATED,created,147,no phone or e-mail
+228,184,149,Akil Shabbir Shaikh,SEPARATED,created,149,
+229,185,150,Mohammed Azeem Abdul Salam Galsulkar,ACTIVE,created,150,
+230,186,151,Sonali Bhimrao Kharate Kharate,SEPARATED,created,151,exit date not in old ERP - used last-modified date
+231,187,152,Shraddha Gajanan Fanse,SEPARATED,created,152,exit date not in old ERP - used last-modified date
+232,188,153,Riyaz Badruddin Jamadar,SEPARATED,created,153,exit date not in old ERP - used last-modified date
+233,189,233,Prathik Vettekudath,SEPARATED,created,233,exit date not in old ERP - used last-modified date
+234,190,234,Dina Nath Tripathi,ACTIVE,created,234,
+235,191,235,Bipin Pratap Singh,ACTIVE,created,235,old manager Azib Aftab Ahmad Aftab has left - set a new one
+236,192,154,Jyoti Dipak Farad,SEPARATED,created,154,no phone or e-mail
+237,193,155,Sarfaraz Imtiyaz Khan,ACTIVE,created,155,
+238,194,156,Bibhas Bimal Mandal,SEPARATED,created,156,
+239,195,157,Saddam Anwar Shaikh,ACTIVE,created,157,
+240,196,236,Divyanshu Anil kumar singh Kashyap,ACTIVE,created,236,
+241,197,237,Jerry Verughese George,SEPARATED,created,237,exit date not in old ERP - used last-modified date
+244,198,158,Asim Abdul Sattar Mulla,SEPARATED,created,158,exit date not in old ERP - used last-modified date
+245,199,238,Milind Kadam,SEPARATED,created,238,exit date not in old ERP - used last-modified date
+246,200,159,Abubakar Tauheed Shaikh,SEPARATED,created,159,
+247,201,160,Sarwar Shah Sayed,SEPARATED,created,160,exit date not in old ERP - used last-modified date; no phone or e-mail
+248,202,239,Manohar Kumar Sri Patel Mandal Singh,SEPARATED,created,239,exit date not in old ERP - used last-modified date
+249,203,240,Kalpataru Dey,SEPARATED,created,240,exit date not in old ERP - used last-modified date
+250,204,241,Gautam Virendra Rai,SEPARATED,created,241,
+251,205,242,Shubham Sashi Sharma,SEPARATED,created,242,exit date not in old ERP - used last-modified date
+252,206,162,Tejas Jayant Bobde,SEPARATED,created,162,exit date not in old ERP - used last-modified date
+253,208,161,Afzal Hussain Shaikh,SEPARATED,created,161,
+254,209,243,Sunil Dattatray Kulkarni,SEPARATED,created,243,exit date not in old ERP - used last-modified date
+255,210,244,Mohan Waman Ganbote,SEPARATED,created,244,exit date not in old ERP - used last-modified date
+256,211,245,Dilip Tryambak Magar,SEPARATED,created,245,exit date not in old ERP - used last-modified date
+257,212,246,Narpendra Singh,SEPARATED,created,246,exit date not in old ERP - used last-modified date; no phone or e-mail
+258,213,247,Anil Ghatmal,SEPARATED,created,247,exit date not in old ERP - used last-modified date
+259,214,248,Mohammed Habeeb Ghouse Ahmed,SEPARATED,created,248,
+260,215,249,Girish Rajashekhar Pattanashetti,SEPARATED,created,249,exit date not in old ERP - used last-modified date
+261,216,250,N Ramaswamy Sankaran,SEPARATED,created,250,exit date not in old ERP - used last-modified date; no phone or e-mail
+262,217,163,Goraksha Navnath Khedkar,SEPARATED,created,163,exit date not in old ERP - used last-modified date
+263,218,164,Ashutosh Kanungo,SEPARATED,created,164,exit date not in old ERP - used last-modified date
+264,219,165,Tabrez Yusuf Shaikh,SEPARATED,created,165,no phone or e-mail
+265,221,166,Rajani Amol Tembhukar,SEPARATED,created,166,exit date not in old ERP - used last-modified date
+266,222,168,Somnath Nagnath Rokade,SEPARATED,created,168,
+267,223,169,Jyoti Gajanan Mirajkar,SEPARATED,created,169,
+268,224,170,Azar Mukhtar Pathan,SEPARATED,created,170,exit date not in old ERP - used last-modified date
+269,225,172,Wasim Iqbal Qazi,SEPARATED,created,172,exit date not in old ERP - used last-modified date
+270,226,173,Keshav Giri,SEPARATED,created,173,exit date not in old ERP - used last-modified date; no phone or e-mail
+271,227,174,Girish Sudhakar Ramgirkar,SEPARATED,created,174,exit date not in old ERP - used last-modified date
+272,228,171,Prashant Baban Hande,SEPARATED,created,171,exit date not in old ERP - used last-modified date
+275,229,302,Muzaffar Shaheen Ansari,SEPARATED,created,302,exit date not in old ERP - used last-modified date
+276,230,175,Sunil Balaji Lade,SEPARATED,created,175,exit date not in old ERP - used last-modified date
+277,231,177,Dhananjoy Subhas Nandy,SEPARATED,created,177,exit date not in old ERP - used last-modified date
+278,232,178,Sushree Srikanta Kishore Acharya Acharya,SEPARATED,created,178,exit date not in old ERP - used last-modified date
+279,233,176,Virendra Bhau Sitaram Patade,SEPARATED,created,176,
+280,234,179,Priyanka Bhaskar Hadole,SEPARATED,created,179,exit date not in old ERP - used last-modified date
+281,235,180,Huzaif Shakil Hanif Memon Memon,SEPARATED,created,180,
+282,236,181,Mohammad Sadique Maihboob Kakhandkikar,SEPARATED,created,181,exit date not in old ERP - used last-modified date
+283,237,182,Devender Nem Singh Chauhan,SEPARATED,created,182,exit date not in old ERP - used last-modified date
+284,238,183,Zameer Shaikh,SEPARATED,created,183,exit date not in old ERP - used last-modified date
+285,239,184,Bhooshan Kanani,SEPARATED,created,184,exit date not in old ERP - used last-modified date; no phone or e-mail
+286,240,185,Aabid Hasham Shaikh,ACTIVE,created,185,
+287,241,187,Salim Qamruddin Gadkari,SEPARATED,created,187,exit date not in old ERP - used last-modified date
+288,242,186,Pratik Kumar,SEPARATED,created,186,
+289,243,188,Pramod Kumar Premanand Nayak,SEPARATED,created,188,
+290,244,189,Sanjay Ishwar Eknath Rakh,SEPARATED,created,189,
+291,245,190,Nitin Anantrao Patil,SEPARATED,created,190,exit date not in old ERP - used last-modified date
+292,246,191,Abodh Kumar,SEPARATED,created,191,exit date not in old ERP - used last-modified date
+293,247,192,Abdul Isak Shaikh,SEPARATED,created,192,exit date not in old ERP - used last-modified date
+294,248,193,Sayyad Juneja Mubarak,SEPARATED,created,193,exit date not in old ERP - used last-modified date
+295,249,194,Ashok Yadav,SEPARATED,created,194,exit date not in old ERP - used last-modified date; no phone or e-mail
+296,250,195,Sunil Kumar Verma,SEPARATED,created,195,exit date not in old ERP - used last-modified date
+297,251,196,Ansari Yusuf Safwan,SEPARATED,created,196,exit date not in old ERP - used last-modified date
+298,252,197,Misbah Raice Patel,SEPARATED,created,197,
+299,253,198,Kiran Suryakant Kamble,SEPARATED,created,198,exit date not in old ERP - used last-modified date
+300,254,252,Ashok Digambar Gandhale,SEPARATED,created,252,exit date not in old ERP - used last-modified date
+301,255,199,Govind Brijlal Kori,SEPARATED,created,199,exit date not in old ERP - used last-modified date
+302,256,200,Shoeb Raj Mohammad Panhalkar,SEPARATED,created,200,
+303,257,253,Jasim Nawaz Surve,SEPARATED,created,253,
+304,258,254,Aadil Hussain,SEPARATED,created,254,exit date not in old ERP - used last-modified date
+305,259,255,Raees Anis Sayyed,SEPARATED,created,255,exit date not in old ERP - used last-modified date
+306,260,256,Sampat Hiraman Mane,SEPARATED,created,256,exit date not in old ERP - used last-modified date
+307,261,351,Aniket Babasaheb Shinde,SEPARATED,created,351,exit date not in old ERP - used last-modified date
+308,262,352,Amol Subhash Patil,SEPARATED,created,352,exit date not in old ERP - used last-modified date
+309,263,401,Harshbachan Sunil Kumar Singh,SEPARATED,created,401,
+310,264,402,Ashutosh Kamala Prasad Mishra,SEPARATED,created,402,exit date not in old ERP - used last-modified date
+311,265,403,Aishwarya Unni krishnan PN Unni,SEPARATED,created,403,
+312,266,404,Tarun Krishnan Kumar Sharma,ACTIVE,created,404,
+313,267,257,Yuvaraj Umakant Chaudhari,SEPARATED,created,257,exit date not in old ERP - used last-modified date
+314,268,258,Asjad Abdul Razaq Malik,SEPARATED,created,258,exit date not in old ERP - used last-modified date
+315,269,451,Niranjan Bhise,SEPARATED,created,451,exit date not in old ERP - used last-modified date
+316,270,259,Bushra Khan,SEPARATED,created,259,exit date not in old ERP - used last-modified date
+317,271,405,Geneshwar,SEPARATED,created,405,
+318,272,260,Mohammed Farid Rajesav Desai,SEPARATED,created,260,
+319,273,261,Waseem Inayatulla Pernale Feroze,SEPARATED,created,261,
+320,274,262,Mohan Bhagawan Chaudhari,SEPARATED,created,262,exit date not in old ERP - used last-modified date
+321,275,263,Deepak Visagapperuman Kumar V,SEPARATED,created,263,exit date not in old ERP - used last-modified date
+322,276,264,Abdullah Dastageer Shaikh,ACTIVE,created,264,
+324,277,406,Qurram Rasool Shaikh,SEPARATED,created,406,
+325,278,265,Dipankar Mohan Shit,SEPARATED,created,265,exit date not in old ERP - used last-modified date
+326,279,266,Shahbaaz Shamim Pathan,SEPARATED,created,266,exit date not in old ERP - used last-modified date
+327,280,407,Priyanka D Dnyaneshwar Ganjiwale,SEPARATED,created,407,exit date not in old ERP - used last-modified date
+328,281,408,Satish Bhausab Gani,SEPARATED,created,408,
+329,282,267,Dinesh Prakash Gurav,SEPARATED,created,267,exit date not in old ERP - used last-modified date
+330,283,268,Prashant Dhanajirao Sherikar,ACTIVE,created,268,
+331,284,409,Pramod Manohar Khamkar,SEPARATED,created,409,exit date not in old ERP - used last-modified date
+332,285,269,Hamid Mithusaheb Mujawar,SEPARATED,created,269,
+333,286,410,Amol Pradip Godbole,SEPARATED,created,410,exit date not in old ERP - used last-modified date
+334,287,411,Rajkumar Jugalkishor Govindramji Rathi,SEPARATED,created,411,
+335,288,412,Manoj Vinodrai Mohanlal Mehta,SEPARATED,created,412,exit date not in old ERP - used last-modified date
+336,289,413,Bhavin Anilbhai Patel,SEPARATED,created,413,
+337,290,270,Indira S Rajput,SEPARATED,created,270,exit date not in old ERP - used last-modified date
+338,291,414,V Venkat,SEPARATED,created,414,exit date not in old ERP - used last-modified date; no phone or e-mail
+339,292,271,Shrirang Shridhar Bhandiwad,ACTIVE,created,271,
+340,293,272,Umar Asrar Khan Khan,SEPARATED,created,272,exit date not in old ERP - used last-modified date
+341,294,415,C Saran Chandrababu,SEPARATED,created,415,exit date not in old ERP - used last-modified date
+342,295,416,Akshay Gabhane,SEPARATED,created,416,exit date not in old ERP - used last-modified date
+343,296,417,Alok Sanjaysingh Rajput,SEPARATED,created,417,exit date not in old ERP - used last-modified date
+344,297,418,Vishnu S Jayakumar Jayan,SEPARATED,created,418,exit date not in old ERP - used last-modified date
+345,298,273,Anuj Ramesh Rindhe,SEPARATED,created,273,
+346,299,274,Manoj Prabhakar Bhivare,SEPARATED,created,274,
+347,300,419,Suresh Kandikatla,SEPARATED,created,419,exit date not in old ERP - used last-modified date
+348,301,420,Sayed Saquib Husaini Sanaulla Magarabi,SEPARATED,created,420,exit date not in old ERP - used last-modified date
+349,302,423,Naveen Shivakumar Mudda,SEPARATED,created,423,exit date not in old ERP - used last-modified date
+350,303,275,Arbaaz Shafi Shaikh,SEPARATED,created,275,
+351,304,421,Aashish Shri Kumar Pandey,SEPARATED,created,421,exit date not in old ERP - used last-modified date
+352,305,276,Akmal Nisar Sayyad,SEPARATED,created,276,exit date not in old ERP - used last-modified date
+353,306,422,Mahesh Dilip Bhosale,SEPARATED,created,422,
+354,307,277,Muddassar Rafique Sayyed,SEPARATED,created,277,exit date not in old ERP - used last-modified date
+355,308,278,Abdul Moin Nazir Pinitod,SEPARATED,created,278,
+356,309,279,Samadhan Ananta Darwatkar,SEPARATED,created,279,
+357,310,280,Alfaiz Anwar Shaikh,SEPARATED,created,280,
+358,311,424,Nikhil Dilip Dhongde,SEPARATED,created,424,
+359,312,281,Afsaana Yusuf Shaikh Shaikh,SEPARATED,created,281,exit date not in old ERP - used last-modified date
+360,313,283,Irfan Kagdi,SEPARATED,created,283,exit date not in old ERP - used last-modified date
+361,314,282,Amar Shivakumar Awati,SEPARATED,created,282,
+362,315,284,Jeba Rajjak Shaikh,SEPARATED,created,284,exit date not in old ERP - used last-modified date
+363,316,425,Kishan Nileshbhai Vanpariya,SEPARATED,created,425,
+364,317,285,Aadil Mohammed Ali Shaikh,ACTIVE,created,285,
+365,318,426,Shirish Sambhaji Gawade,SEPARATED,created,426,
+366,319,287,Rizwan Firoz Pathan,SEPARATED,created,287,
+367,320,286,Naushadbi Shaikh,ACTIVE,created,286,
+368,321,427,Shailesh Chandrakant Gholave,SEPARATED,created,427,exit date not in old ERP - used last-modified date
+369,322,288,Aniket Madhavv Patkar,SEPARATED,created,288,
+370,323,289,Mubin Abdul Hamid Shaikh,SEPARATED,created,289,
+371,324,290,Mohammed Maaz Ismail Shaikh,SEPARATED,created,290,
+372,325,291,Prasad Manik Mali,SEPARATED,created,291,
+373,326,292,Niraj Harshnarayan Tiwari,SEPARATED,created,292,
+374,327,293,Hasnainmehdi Momin,SEPARATED,created,293,exit date not in old ERP - used last-modified date
+375,328,294,Raju Shriram Singh Ranjan,SEPARATED,created,294,exit date not in old ERP - used last-modified date
+376,329,295,Ashwani Kumar,ACTIVE,created,295,
+377,330,296,Muneeb Rahimuddin Tungekar,SEPARATED,created,296,
+378,331,297,Mahendra Singh Pratab Dhakar,SEPARATED,created,297,
+379,332,298,Archana Imade,SEPARATED,created,298,
+380,333,299,Dinesh Vitthal Somwanshi,SEPARATED,created,299,exit date not in old ERP - used last-modified date
+381,334,300,Shabbir Salim Mulla,SEPARATED,created,300,
+382,335,355,Tohif Shaikh,SEPARATED,created,355,
+383,336,353,Muneer Ab Majeed Shaikh,SEPARATED,created,353,
+384,337,354,Sumaiya Riyasat Ali Shaikh,SEPARATED,created,354,
+385,338,356,Kavita Arvind Shukla,SEPARATED,created,356,
+386,339,357,Sanjeev S Sureshrao Nadgir,SEPARATED,created,357,
+387,340,358,Mukadam Farooque Yunus,SEPARATED,created,358,
+388,341,359,Parag Rameshbhai Nakum,SEPARATED,created,359,
+389,342,360,Kamrun Sayyed,SEPARATED,created,360,no phone or e-mail
+390,343,361,Meenadevi Gavande,ACTIVE,created,361,no phone or e-mail
+391,344,362,Khawja Hussain Ibrahim Baldar,SEPARATED,created,362,
+392,345,363,R.Vishak Rangarajan,SEPARATED,created,363,
+393,1345,9630,Vishwanath Gaitonde,SEPARATED,created,9630,exit date not in old ERP - used last-modified date; no phone or e-mail
+394,1346,364,Salman Ejaz Shaikh,ACTIVE,created,364,
+395,1347,365,Mohammad Hussain Jainol Saheb,SEPARATED,created,365,
+396,1348,366,KausarAli SaberAli Syed,SEPARATED,created,366,
+397,1349,367,Arbaaz Mukhtar Shaikh,SEPARATED,created,367,
+398,1350,368,Kuldeep Radheyshyam Sharma,SEPARATED,created,368,
+399,1351,369,Jeetesh Dinesh Shukla,SEPARATED,created,369,
+400,1352,370,Amit Jhadhav,SEPARATED,created,370,no phone or e-mail
+401,1353,371,Aatif Aarif Shaikh,SEPARATED,created,371,exit date not in old ERP - used last-modified date
+402,1354,372,Mayur Dipak Surve,SEPARATED,created,372,
+403,1355,373,Nikhil Mahesh Sardal,SEPARATED,created,373,
+404,1356,374,Mohammed Ausaf Ayub Dhokle,SEPARATED,created,374,
+405,1357,375,Nida Rasheed Syed Syed,ACTIVE,created,375,
+406,1358,376,MahamadHanif Mahibubsab Mangalgi,SEPARATED,created,376,
+407,1359,377,Vikram Sepl Sepl,SEPARATED,created,377,
+408,1360,378,Fizza Akil Shaikh,SEPARATED,created,378,
+409,1361,379,Pooja Laxman Choramale,SEPARATED,created,379,no phone or e-mail
+410,1362,380,Mrudul Mohan Kulkarni,SEPARATED,created,380,exit date not in old ERP - used last-modified date
+411,1363,381,MD Navid Mahiboob Shaikh,SEPARATED,created,381,
+412,1364,382,Mohammad Zaid Riyaz Pathan,SEPARATED,created,382,
+413,1365,383,Shaista Aslam Shaikh,ACTIVE,created,383,
+414,1366,384,Dipti Pramod Gandhi,SEPARATED,created,384,exit date not in old ERP - used last-modified date
+415,1367,385,Chandan Kumar Abhay Jha,SEPARATED,created,385,exit date not in old ERP - used last-modified date
+416,2365,386,Manish Kumar Vishwanath Patel,SEPARATED,created,386,exit date not in old ERP - used last-modified date
+417,2366,387,Aejaz Dawood Ibrahim Bandarkar,SEPARATED,created,387,exit date not in old ERP - used last-modified date
+418,3365,388,Altamash Ayub Dhokle,SEPARATED,created,388,
+419,3366,389,Shavez Yusuf Shaikh,ACTIVE,created,389,old manager Abdul Moin Nazir Pinitod has left - set a new one
+420,4365,390,Divyarajsinh Ashok Vaghela,SEPARATED,created,390,
+421,4366,392,Sharvary Vijay Vaidya,SEPARATED,created,392,
+422,5366,3906,Naushad Salim Sayyad Sayyad,SEPARATED,created,3906,
+423,5367,391,Moinuddin Abdul Shakur Shaikh,ACTIVE,created,391,
+424,5368,394,Jabeen Khalil Shaikh,SEPARATED,created,394,
+425,5369,393,Akash Anil Jagdhane,SEPARATED,created,393,exit date not in old ERP - used last-modified date
+426,5370,395,Santosh Murlee Kumar,ACTIVE,created,395,
+427,5371,396,Akshay Balaso Bhapkar,ACTIVE,created,396,
+428,5372,397,Firoz Mahmad Khan,SEPARATED,created,397,
+429,5373,398,Azam Jalil Vasta,ACTIVE,created,398,old manager Azib Aftab Ahmad Aftab has left - set a new one
+430,5374,399,Parag Dhaneshwar Chetia,SEPARATED,created,399,
+431,5375,400,Taufeeq Riyaz Ahmad,ACTIVE,created,400,old manager Kohinoor Ghosh has left - set a new one
+432,6373,428,Jayesh Nareshbhai Makwana,ACTIVE,created,428,
+433,6374,429,Abdul Razzak Saifan Shaikh,SEPARATED,created,429,
+434,6375,430,Dastagir Chand Shaikh,SEPARATED,created,430,
+435,6376,431,Manthan Mukund Aherrad,SEPARATED,created,431,
+436,6377,432,Farhan Jafar Jamadar,ACTIVE,created,432,
+437,6378,433,Hanzala Mohammed Ali Shaikh,SEPARATED,created,433,exit date not in old ERP - used last-modified date
+438,6379,434,Imran Razeen Shaikh,ACTIVE,created,434,old manager Azib Aftab Ahmad Aftab has left - set a new one
+439,6380,435,Ramesh Baban Barate,ACTIVE,created,435,old manager Ashish Ramesh Rindhe has left - set a new one
+440,6381,436,Tihami Mushir Sayyed,SEPARATED,created,436,
+441,7380,437,Mangesh Newaskar,SEPARATED,created,437,exit date not in old ERP - used last-modified date
+442,7381,438,Syed Mashaal Shoukath Hussain,SEPARATED,created,438,exit date not in old ERP - used last-modified date
+443,7382,439,Rehan Rafik Tamboli,SEPARATED,created,439,
+444,8382,440,Sajid Salim Sayyed,ACTIVE,created,440,old manager Ashish Ramesh Rindhe has left - set a new one
+445,8383,441,Hafiz Ahamed Nisar Shaikh,SEPARATED,created,441,
+446,8384,442,Faisal Hussain Afzal Khan,SEPARATED,created,442,exit date not in old ERP - used last-modified date
+447,9384,443,Munaf Isak Attar,ACTIVE,created,443,old manager Ashish Ramesh Rindhe has left - set a new one
+448,9385,444,Azhar Mukhtar Patel,SEPARATED,created,444,exit date not in old ERP - used last-modified date
+449,9386,445,Irfan Subhanalla Shaikh,ACTIVE,created,445,
+450,9387,446,Saif Mansoor Shirgaonkar,ACTIVE,created,446,
+451,10386,447,Sabina Shahanawaz Ansari,SEPARATED,created,447,
+452,11386,448,Sanjay Dattatary Kadam,ACTIVE,created,448,old manager Ashish Ramesh Rindhe has left - set a new one
+453,11387,449,Rahim Abdul Shaikh,SEPARATED,created,449,exit date not in old ERP - used last-modified date
+454,11388,450,Mohammed Moin Zafar Ahmed Shaikh,SEPARATED,created,450,
+455,12387,452,Anil Dharmaji Pancharas,SEPARATED,created,452,
+456,13387,454,Asma Munaf Shaikh,SEPARATED,created,454,exit date not in old ERP - used last-modified date
+457,13388,455,Fultesh Ashok Kumar Das,ACTIVE,created,455,
+458,13389,456,Radheya Rajendra Naik,SEPARATED,created,456,
+459,14387,457,Shakeel Ayyub Mohammed,SEPARATED,created,457,exit date not in old ERP - used last-modified date
+460,14388,458,Ajay Khimajibhai Bhambhi,ACTIVE,created,458,old manager Sayyad Juneja Mubarak has left - set a new one
+461,15387,459,Shoaib Maqbool Alam,ACTIVE,created,459,
+462,15388,460,Kohinoor Ghosh,SEPARATED,created,460,
+463,15389,461,Sushil Subhash Chavan,SEPARATED,created,461,
+464,15390,462,Jagdish Ramchandra Dalimbkar,ACTIVE,created,462,old manager Ashish Ramesh Rindhe has left - set a new one
+465,16388,463,Danish Gaus Mohammed Dastagir,SEPARATED,created,463,
+466,17388,464,Shivam Shambhu Sharn Shrinivastva Kumar,ACTIVE,created,464,
+467,17389,465,Ganeshwaran Balakrishnan B,SEPARATED,created,465,exit date not in old ERP - used last-modified date
+468,18389,466,Khalid Abdul Rahim Madki,SEPARATED,created,466,
+469,18390,467,Pradeep Ram Tiwari,SEPARATED,created,467,
+470,18391,468,Mohan Mathurai Charan Mohapatra,SEPARATED,created,468,exit date not in old ERP - used last-modified date
+471,18392,469,Vivek Ramlochan Singh Kumar,SEPARATED,created,469,
+472,18393,470,Narayan Bedekar,ACTIVE,created,470,no phone or e-mail
+473,19393,471,Tousif Tufail Pasha,SEPARATED,created,471,exit date not in old ERP - used last-modified date
+474,19394,472,Shashikant Ganpati Patil,SEPARATED,created,472,exit date not in old ERP - used last-modified date
+475,19395,473,Anuj Kumar Rawat,SEPARATED,created,473,
+476,19396,474,Diponkar Uttam Pal,ACTIVE,created,474,
+477,19397,475,Ajit Prakash Holkar,ACTIVE,created,475,no phone or e-mail
+478,19398,476,Ainul Habib Haroon Inamdar,ACTIVE,created,476,
+479,19399,477,Sopan Pirappa Shinde,ACTIVE,created,477,
+480,19400,478,Ejaz Anwar Shaikh,ACTIVE,created,478,no phone or e-mail
+481,19401,479,Saurabh Waghmare,SEPARATED,created,479,
+482,20400,480,Muqarrab Afzal Khan,SEPARATED,created,480,exit date not in old ERP - used last-modified date
+483,20401,481,Rehan Mohammad Zakir Tabish,SEPARATED,created,481,exit date not in old ERP - used last-modified date
+484,20402,482,Omkar Agatrao Khot,SEPARATED,created,482,exit date not in old ERP - used last-modified date
+485,20403,483,Owais Mohammad Aarif Shabaz,ACTIVE,created,483,old manager Ashish Ramesh Rindhe has left - set a new one
+486,21402,484,Zahir Latif Sayyad,SEPARATED,created,484,exit date not in old ERP - used last-modified date
+487,22402,485,Gurvinder Mohider Singh,SEPARATED,created,485,exit date not in old ERP - used last-modified date
+488,22403,486,Soham Gopinath Pawar,ACTIVE,created,486,
+489,22404,487,G Arunraj Govindaraju Sundar,SEPARATED,created,487,exit date not in old ERP - used last-modified date
+490,22405,488,Nitin Hirachand Patil,ACTIVE,created,488,
+491,23404,489,Nitin Nathulal Jain,SEPARATED,created,489,
+492,23405,490,Amaanulla Abid Maniyar,ACTIVE,created,490,old manager Mohammad Hussain Jainol Saheb has left - set a new one
+493,23406,491,Nitin Vasant Phulpagar,ACTIVE,created,491,
+494,23407,492,Mohammad Gaus Moin Nadaf,SEPARATED,created,492,
+495,23408,493,Imran Shamshoddin Sayyed,SEPARATED,created,493,
+496,23409,494,Kasturi Arvind Gawale,SEPARATED,created,494,
+497,23410,495,Piyush Raman Rai,ACTIVE,created,495,old manager Kohinoor Ghosh has left - set a new one
+498,23411,496,Salman Mushtaq M.Shaikh,ACTIVE,created,496,
+499,23412,497,Ishwar Bholenath Salve,SEPARATED,created,497,exit date not in old ERP - used last-modified date
+500,23413,498,Abhijeet Bindeshwari Kumar,ACTIVE,created,498,old manager Kohinoor Ghosh has left - set a new one
+501,23414,499,Harshal Sanjay Abnave,SEPARATED,created,499,
+502,23415,500,Ameerkhan Yusuf Jamadar,ACTIVE,created,500,old manager Abdul Moin Nazir Pinitod has left - set a new one
+503,23416,501,Sumitkumar Subhas Panja,ACTIVE,created,501,
+504,23417,502,Kishor Shankar Mane,ACTIVE,created,502,
+505,23418,503,Pearl Santosh D'souza,SEPARATED,created,503,
+506,23419,504,Faisal Zuber Sayyad,SEPARATED,created,504,exit date not in old ERP - used last-modified date
+507,23420,505,Ahmed Mohammed Salim Memon,SEPARATED,created,505,
+508,23421,506,Kamalkishor Satyanarayan Bhattad,SEPARATED,created,506,exit date not in old ERP - used last-modified date
+509,23422,507,Mohammad Shoaib Usman Shaikh,ACTIVE,created,507,
+510,23423,508,Aveez Ibrahim Siddiqui,SEPARATED,created,508,
+511,23424,509,Muskan Sameer Shaikh,ACTIVE,created,509,
+512,23425,510,Masood Shaikh,SEPARATED,created,510,exit date not in old ERP - used last-modified date; no phone or e-mail
+513,24425,511,Mahamd Altaf Saifan Panjesha,ACTIVE,created,511,
+514,24426,512,Mahendra Namdev Girnekar,ACTIVE,created,512,
+515,24427,513,Moiz Mubashir Solkar,SEPARATED,created,513,
+516,24428,514,Kunal Virendra Nagarale,SEPARATED,created,514,
+517,24429,515,Naziya Abdul Razzak Bagwan,ACTIVE,created,515,
+518,24430,516,Sheema Shakeel Jamadar,ACTIVE,created,516,
+519,24431,517,Nilesh Santosh Shinde,ACTIVE,created,517,
+520,24432,518,Javed Yasin Sayyad,ACTIVE,created,518,
+521,24433,519,Neeraj Navalkishor Prasad,ACTIVE,created,519,
+522,24434,520,Anjali Shailendra Khare,ACTIVE,created,520,
+523,24435,521,Aftab Ismail Inamdar,ACTIVE,created,521,
+524,24436,522,Raheman Ismail Mahapole,ACTIVE,created,522,
+525,24437,523,Zaid Harun Pansare,ACTIVE,created,523,
+526,24438,524,Mobinoddin Faridoddin Shaikh,ACTIVE,created,524,
+527,24439,525,Nurul Afatab Alam Emam,ACTIVE,created,525,
+528,24440,526,Khaled Momin,ACTIVE,created,526,no phone or e-mail
+529,24441,527,Nishant Ajay Kumar Sharma,ACTIVE,created,527,
+530,24442,528,Aftab Abdul Mujeeb Husain,ACTIVE,created,528,
+531,24443,529,Adarsh Arun Shukla,ACTIVE,created,529,

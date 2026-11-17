@@ -115,11 +115,11 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'global_erp_db',
-        'USER': 'postgres',
-        'PASSWORD': '1',
-        'HOST': 'localhost',
-        'PORT': '5432',
+        'NAME': config('DB_NAME', default='apocorp_test_db'),
+        'USER': config('DB_USER', default='postgres'),
+        'PASSWORD': config('DB_PASSWORD', default='1'),
+        'HOST': config('DB_HOST', default='localhost'),
+        'PORT': config('DB_PORT', default='5432'),
     }
 }
 # Password validation
@@ -229,6 +229,10 @@ if _dotenv.exists():
             os.environ.setdefault(_k.strip(), _v.strip())
 
 FINANCE_TIME_ZONE = 'Asia/Kolkata'   # Finance requests use Indian time; the rest of the ERP keeps TIME_ZONE
+HR_TIME_ZONE = 'Asia/Kolkata'        # same for HR (attendance days, leave dates, payroll months)
+# Admin "user" page sends one form field per ticked permission; the ERP has 1,100+ permissions,
+# so Django's default limit of 1,000 fields refused "select all" (TooManyFieldsSent).
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
 FINANCE_PUBLIC_URL = config('FINANCE_PUBLIC_URL', default='').rstrip('/')
 FINANCE_BACKUP_DIR = config('FINANCE_BACKUP_DIR', default=str(Path(__file__).resolve().parents[2] / 'backups'))
 EMAIL_TIMEOUT = 20

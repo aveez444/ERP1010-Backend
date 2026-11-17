@@ -19,7 +19,8 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
 
     queryset = Quotation.objects.select_related(
         'enquiry', 'enquiry__customer', 'enquiry__assigned_to', 
-        'enquiry__created_by', 'enquiry__sales_rep', 'enquiry__regional_manager'
+        'enquiry__created_by', 'enquiry__sales_rep', 'enquiry__regional_manager',
+        'enquiry__proposal_engineer'
     ).all()
     serializer_class = QuotationSerializer
     permission_classes = [IsAuthenticated]
@@ -45,7 +46,7 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
             tenant=self.request.tenant
         ).first()
 
-        # Employees see quotations of enquiries where they are assigned, created_by, sales_rep, or regional_manager
+        # Employees see quotations of enquiries where they are assigned, created_by, sales_rep, regional_manager, or proposal_engineer
         if tenant_user and tenant_user.role == "employee":
             # No .distinct() needed: each quotation has exactly one enquiry,
             # so this join can never repeat a row.
@@ -53,7 +54,8 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
                 Q(enquiry__assigned_to=self.request.user) |
                 Q(enquiry__created_by=self.request.user) |
                 Q(enquiry__sales_rep=self.request.user) |
-                Q(enquiry__regional_manager=self.request.user)
+                Q(enquiry__regional_manager=self.request.user) |
+                Q(enquiry__proposal_engineer=self.request.user)
             )
 
         return queryset
@@ -366,7 +368,7 @@ class QuotationViewSet(ModelPermissionMixin, TenantModelViewSet):
         # Check if employee is trying to update someone else's quotation
         if tenant_user and tenant_user.role == "employee":
             enq = quotation.enquiry
-            allowed_users = [enq.assigned_to, enq.created_by, enq.sales_rep, enq.regional_manager]
+            allowed_users = [enq.assigned_to, enq.created_by, enq.sales_rep, enq.regional_manager, enq.proposal_engineer]
             if current_user not in allowed_users:
                 raise PermissionDenied(
                     "You can only update quotations assigned to or created by your team."
