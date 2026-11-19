@@ -214,12 +214,14 @@ class AttendanceTests(Base):
             self.assertEqual(a.status, 'OD')
             self.assertEqual(a.paid_fraction, D(1))
 
-    def test_missing_out_punch_is_half_day_and_absent_otherwise(self):
+    def test_missing_out_punch_is_absent_with_out_matching_in(self):
         d = today() - timedelta(days=1)
         while not self._workday(d):
             d -= timedelta(days=1)
         attendance.punch(self.emp, kind='IN', lat='18.5913', lng='73.7389', accuracy=10, at=timezone.make_aware(datetime.combine(d, time(9, 20)), IST))
-        self.assertEqual(m.Attendance.objects.get(employee=self.emp, date=d).status, 'HD')
+        att = m.Attendance.objects.get(employee=self.emp, date=d)
+        self.assertEqual(att.status, 'A')
+        self.assertEqual(att.last_out, att.first_in)
         attendance.rebuild(self.t, [self.other], d, d)
         self.assertEqual(m.Attendance.objects.get(employee=self.other, date=d).status, 'A')
 

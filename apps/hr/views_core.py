@@ -93,7 +93,7 @@ class HomeView(HrView):
                 'first_in': att.first_in.isoformat() if att and att.first_in else None,
                 'last_out': att.last_out.isoformat() if att and att.last_out else None,
                 'worked_minutes': att.worked_minutes if att else 0, 'late_minutes': att.late_minutes if att else 0,
-                'punched_in': bool(punches) and punches[-1].kind == 'IN',
+                'punched_in': bool(punches) and punches[-1].kind == 'IN' and (att is None or att.last_out is None or att.last_out != att.first_in),
                 'punches': [{'kind': p.kind, 'at': p.at.isoformat(), 'ok': p.geofence_ok, 'distance': p.distance_m,
                              'location': p.location.name if p.location_id else ''} for p in punches],
                 'office': {'name': emp.location.name, 'lat': float(emp.location.latitude) if emp.location and emp.location.latitude is not None else None,

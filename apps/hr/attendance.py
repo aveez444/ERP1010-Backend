@@ -16,7 +16,7 @@ Day rules (in this order):
 """
 import math
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -132,7 +132,14 @@ def _day_status(emp, d, s, holidays, leaves, punches, field_day, now_date):
         ins = [p for p in punches if p.kind == 'IN']
         outs = [p for p in punches if p.kind == 'OUT']
         first_in = min(p.at for p in ins) if ins else min(p.at for p in punches)
-        last_out = max(p.at for p in outs) if outs else None
+        last_punch = punches[-1]
+        is_currently_in = (last_punch.kind == 'IN')
+        now_dt = local(timezone.now())
+        is_past_cutoff = (d < now_date) or (d == now_date and (now_dt.hour == 23 and now_dt.minute >= 59))
+        if is_currently_in and not is_past_cutoff:
+            last_out = None
+        else:
+            last_out = max(p.at for p in outs) if outs else None
         out['first_in'], out['last_out'] = first_in, last_out
         out['source'] = punches[0].source if punches[0].source in ('WEB', 'MOBILE', 'BIOMETRIC', 'MANUAL', 'FIELD') else 'WEB'
         geo = [p.geofence_ok for p in ins if p.geofence_ok is not None]
@@ -165,10 +172,16 @@ def _day_status(emp, d, s, holidays, leaves, punches, field_day, now_date):
         full_min = float(s.full_day_hours) * 60 - 30
         half_min = float(s.half_day_hours) * 60
         if last_out is None:
-            if d >= now_date:
+            if not is_past_cutoff:
                 status, paid, remark = present, FULL, 'Still at work'
             else:
-                status, paid, remark = 'HD', HALF, 'Out-punch missing — ask for a regularisation to get the full day'
+                last_out = first_in
+                out['last_out'] = first_in
+                worked = 0
+                out['worked_minutes'] = 0
+                out['early_out_minutes'] = 0
+                out['overtime_minutes'] = 0
+                status, paid, remark = 'A', NONE, 'Out-punch missing (punched out at in-time) — regularise with manager'
         elif worked >= full_min:
             status, paid, remark = present, FULL, ''
         elif worked >= half_min:
@@ -179,7 +192,7 @@ def _day_status(emp, d, s, holidays, leaves, punches, field_day, now_date):
             lt = leave[0].leave_type
             out['leave_type'] = lt
             leave_paid = HALF if lt.is_paid else NONE
-            work_paid = HALF if (worked >= half_min or last_out is None) else NONE
+            work_paid = HALF if (worked >= half_min or (last_out is None and not is_past_cutoff)) else NONE
             return {**out, 'status': 'HD', 'paid_fraction': leave_paid + work_paid,
                     'remarks': f'Half-day {lt.name}'}
         if leave and leave[1] == 'FULL':
@@ -311,7 +324,7 @@ def month_summary(tenant, employees, year, month):
         counts = defaultdict(int)
         paid = Decimal('0')
         employed_days = 0
-        late = ot = 0
+        late = ot = worked = 0
         for d in daterange(start, end):
             if d < emp.date_of_joining or (emp.date_of_exit and d > emp.date_of_exit):
                 counts['NJ'] += 1
@@ -323,6 +336,7 @@ def month_summary(tenant, employees, year, month):
                 paid += a.paid_fraction
                 late += 1 if a.late_minutes else 0
                 ot += a.overtime_minutes
+                worked += a.worked_minutes
             elif d >= now_date:
                 paid += NONE if d in unpaid_future[emp.id] else FULL
                 counts['FUTURE'] += 1
@@ -333,6 +347,7 @@ def month_summary(tenant, employees, year, month):
             'days': total_days, 'employed_days': employed_days, 'paid_days': paid,
             'lop_days': Decimal(employed_days) - paid, 'not_employed_days': counts['NJ'],
             'present': counts['P'] + counts['OD'] + counts['WFH'], 'absent': counts['A'], 'half': counts['HD'],
-            'leave': counts['L'], 'late': late, 'ot_minutes': ot, 'counts': dict(counts),
+            'leave': counts['L'], 'late': late, 'ot_minutes': ot, 'worked_minutes': worked,
+            'worked_days': sum(1 for a in rows[emp.id].values() if a.worked_minutes), 'counts': dict(counts),
         }
     return out
