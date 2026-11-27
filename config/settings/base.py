@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     'apps.vendors',
     'apps.engineering',
     'apps.stock',
+    'apps.purchase',
     'apps.support',
     'apps.hr',              # HR V1 — self-contained: own URLs (/api/hr/), no middleware, no changes to other apps
 
