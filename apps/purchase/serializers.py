@@ -291,6 +291,7 @@ class VendorQuotationSerializer(TenantScopedMixin, serializers.ModelSerializer):
 class PurchaseOrderItemSerializer(TenantScopedMixin, serializers.ModelSerializer):
     item_code    = serializers.CharField(source='item.part_no', read_only=True)
     item_name    = serializers.CharField(source='item.name',      read_only=True)
+    is_stockable = serializers.BooleanField(source='item.is_stockable', read_only=True)
     pending_qty  = serializers.SerializerMethodField()
 
     class Meta:
@@ -434,6 +435,7 @@ class PurchaseOrderSerializer(TenantScopedMixin, serializers.ModelSerializer):
 class GRNItemSerializer(TenantScopedMixin, serializers.ModelSerializer):
     item_code = serializers.CharField(source='item.part_no', read_only=True)
     item_name = serializers.CharField(source='item.name',      read_only=True)
+    is_stockable = serializers.BooleanField(source='item.is_stockable', read_only=True)
 
     class Meta:
         model  = GRNItem

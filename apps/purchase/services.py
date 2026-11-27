@@ -31,13 +31,15 @@ def three_way_match(invoice):
 
     The vendor bills what was delivered. Pieces rejected at inspection are recovered through the
     debit note raised automatically, so net payable = bill − debit notes = accepted value.
-    Without a GRN the bill is compared with the whole PO value.
+    Without a GRN the bill is compared with the whole PO value. A job-work bill (no PO/GRN, linked to
+    job-work receipts) is compared with good pieces × job-work rate on those receipts.
     Also flags GRN lines whose cost differs from the PO price.
     """
     TOLERANCE = Decimal('1.00')
     po, grn = invoice.po, invoice.grn
     discrepancies = []
     exp_taxable = exp_tax = Decimal('0')
+    jw_receipts = list(invoice.job_work_receipts.all()) if hasattr(invoice, 'job_work_receipts') else []
 
     if grn:
         for gi in grn.items.select_related('po_item', 'item').all():
@@ -51,14 +53,20 @@ def three_way_match(invoice):
             line = Decimal(gi.received_qty) * price
             exp_taxable += line
             exp_tax += line * tax_pct / 100
+    elif jw_receipts:
+        # Job-work bill: good pieces × job-work rate on the receipts this bill covers
+        for r in jw_receipts:
+            exp_taxable += Decimal(r.charge_amount)
+            exp_tax += Decimal(r.tax_amount)
     elif po:
         exp_taxable, exp_tax = Decimal(po.sub_total), Decimal(po.tax_amount)
 
     exp_taxable, exp_tax = round(exp_taxable, 2), round(exp_tax, 2)
-    if (po or grn) and abs(Decimal(invoice.amount) - exp_taxable) > TOLERANCE:
+    basis = 'GRN quantity × PO price' if grn else ('good pieces × job-work rate' if jw_receipts else 'PO value')
+    if (po or grn or jw_receipts) and abs(Decimal(invoice.amount) - exp_taxable) > TOLERANCE:
         discrepancies.append(f"Amount before tax {invoice.amount} differs from expected {exp_taxable} "
-                             f"({'GRN quantity × PO price' if grn else 'PO value'}), diff {abs(Decimal(invoice.amount) - exp_taxable)}")
-    if (po or grn) and abs(Decimal(invoice.tax_amount) - exp_tax) > TOLERANCE:
+                             f"({basis}), diff {abs(Decimal(invoice.amount) - exp_taxable)}")
+    if (po or grn or jw_receipts) and abs(Decimal(invoice.tax_amount) - exp_tax) > TOLERANCE:
         discrepancies.append(f"Tax {invoice.tax_amount} differs from expected {exp_tax}")
 
     matched = not discrepancies
