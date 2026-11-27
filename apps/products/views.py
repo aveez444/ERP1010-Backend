@@ -14,7 +14,7 @@ from core.viewsets import TenantModelViewSet
 from core.mixins import ModelPermissionMixin
 from apps.accounts.models import TenantUser
 
-from .models import Product, ProductCategory, ProductType, UnitOfMeasure
+from .models import Product, ProductCategory, ProductType, UnitOfMeasure, ItemType, Tracking
 from .serializers import (
     ProductSerializer, 
     ProductListSerializer,
@@ -41,6 +41,7 @@ def product_search(request):
       limit    — items per page, max 50 (default 20)
       category — UUID of ProductCategory to filter by (optional)
       active   — "true" / "false", default "true"
+      sellable — "true" (default) shows only sellable items; "all" shows every item
     
     Returns:
       { results: [...], total: N, page: N, pages: N, has_next: bool }
@@ -65,7 +66,11 @@ def product_search(request):
     
     if active:
         qs = qs.filter(is_active=True)
-    
+
+    # The quotation picker only offers items that can be sold.
+    if request.GET.get("sellable", "true").lower() != "all":
+        qs = qs.filter(is_sellable=True)
+
     if category:
         qs = qs.filter(category_id=category)
     
@@ -172,6 +177,17 @@ class ProductViewSet(ModelPermissionMixin, TenantModelViewSet):
         product_type_id = self.request.query_params.get('product_type')
         if product_type_id:
             queryset = queryset.filter(product_type_id=product_type_id)
+
+        # Filter by item type (comma-separated allowed: ?item_type=RAW,SEMI)
+        item_type = self.request.query_params.get('item_type')
+        if item_type:
+            queryset = queryset.filter(item_type__in=[t.strip() for t in item_type.split(',') if t.strip()])
+
+        # Filter by flags: ?is_sellable=true, ?is_purchasable=true, ?is_manufactured=true, ?is_stockable=true
+        for flag in ('is_sellable', 'is_purchasable', 'is_manufactured', 'is_stockable'):
+            val = self.request.query_params.get(flag)
+            if val is not None and val.lower() in ('true', 'false'):
+                queryset = queryset.filter(**{flag: val.lower() == 'true'})
         
         # Search functionality
         search_term = self.request.query_params.get('search')
@@ -382,6 +398,18 @@ class ProductViewSet(ModelPermissionMixin, TenantModelViewSet):
             lead_time_days=original_product.lead_time_days,
             min_stock_level=original_product.min_stock_level,
             max_stock_level=original_product.max_stock_level,
+            reorder_qty=original_product.reorder_qty,
+            item_type=original_product.item_type,
+            is_sellable=original_product.is_sellable,
+            is_purchasable=original_product.is_purchasable,
+            is_manufactured=original_product.is_manufactured,
+            is_stockable=original_product.is_stockable,
+            tracking=original_product.tracking,
+            purchase_unit=original_product.purchase_unit,
+            purchase_conversion=original_product.purchase_conversion,
+            drawing_no=original_product.drawing_no,
+            drawing_rev=original_product.drawing_rev,
+            attributes=dict(original_product.attributes or {}),
             is_active=True,
             is_locked=False,
             created_by=request.user
@@ -425,6 +453,24 @@ class ProductViewSet(ModelPermissionMixin, TenantModelViewSet):
         serializer = ProductTypeSerializer(product_types, many=True)
         return Response(serializer.data)
     
+    @action(detail=False, methods=['get'], url_path='item_types', url_name='item_types')
+    def item_types(self, request):
+        """Item types with their default flags, so the item form can pre-fill them."""
+        data = []
+        for value, label in ItemType.choices:
+            sellable, purchasable, manufactured, stockable, tracking = Product.TYPE_DEFAULTS[value]
+            data.append({
+                'value': value, 'label': label,
+                'defaults': {
+                    'is_sellable': sellable, 'is_purchasable': purchasable,
+                    'is_manufactured': manufactured, 'is_stockable': stockable, 'tracking': tracking,
+                },
+            })
+        return Response({
+            'item_types': data,
+            'tracking': [{'value': v, 'label': l} for v, l in Tracking.choices],
+        })
+
     @action(detail=False, methods=['get'], url_path='units', url_name='units')
     def units(self, request):
         """Get all units of measure for dropdowns"""
@@ -479,6 +525,11 @@ class ProductViewSet(ModelPermissionMixin, TenantModelViewSet):
         ).order_by('-count')[:5]
         
         stats_data['products_by_category'] = list(products_by_category)
+
+        # Item count per item type (raw material, semi-finished, finished ...)
+        stats_data['products_by_type'] = list(
+            queryset.values('item_type').annotate(count=Count('id')).order_by('item_type')
+        )
         
         # Recent additions (last 30 days)
         thirty_days_ago = timezone.now() - timedelta(days=30)

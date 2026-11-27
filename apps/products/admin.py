@@ -33,8 +33,10 @@ class ProductAdmin(admin.ModelAdmin):
     list_display = (
         "part_no",
         "name",
+        "item_type",
         "category",
         "unit",
+        "standard_cost",
         "default_sale_price",
         "is_active",
     )
@@ -46,6 +48,10 @@ class ProductAdmin(admin.ModelAdmin):
     )
 
     list_filter = (
+        "item_type",
+        "is_sellable",
+        "is_purchasable",
+        "is_manufactured",
         "category",
         "unit",
         "is_active",
@@ -55,4 +61,4 @@ class ProductAdmin(admin.ModelAdmin):
 
     autocomplete_fields = ("category", "unit", "product_type")
 
-    readonly_fields = ("created_at", "updated_at")
+    readonly_fields = ("created_at", "updated_at", "standard_cost", "average_cost")

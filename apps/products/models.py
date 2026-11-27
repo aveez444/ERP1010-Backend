@@ -116,7 +116,41 @@ class ProductType(TenantModelMixin):
         return self.name
 
 
+class ItemType(models.TextChoices):
+    """What an item is. Drives which screens show it (see Product.TYPE_DEFAULTS)."""
+    RAW_MATERIAL  = 'RAW',        'Raw material'
+    SEMI_FINISHED = 'SEMI',       'Semi-finished'
+    FINISHED      = 'FINISHED',   'Finished good'
+    BOUGHT_OUT    = 'BOUGHT_OUT', 'Bought-out part'
+    TRADED        = 'TRADED',     'Traded good'
+    CONSUMABLE    = 'CONSUMABLE', 'Consumable'
+    SERVICE       = 'SERVICE',    'Service'
+
+
+class Tracking(models.TextChoices):
+    NONE  = 'NONE',  'No tracking'
+    BATCH = 'BATCH', 'Batch / heat number'
+
+
 class Product(TenantModelMixin):
+    """
+    The single item master of ERP1010 (shown as "Item Master" on screen).
+    Sales lines (quotations, OAs, proforma, invoices) link here exactly as before;
+    BOMs, routings, stock and purchase will link here too.
+    """
+
+    # Default flags per item type: (sellable, purchasable, manufactured, stockable, tracking).
+    # Applied when an item is created without explicit flags; every flag stays editable.
+    TYPE_DEFAULTS = {
+        ItemType.RAW_MATERIAL:  (False, True,  False, True,  Tracking.BATCH),
+        ItemType.SEMI_FINISHED: (False, False, True,  True,  Tracking.BATCH),
+        ItemType.FINISHED:      (True,  False, True,  True,  Tracking.BATCH),
+        ItemType.BOUGHT_OUT:    (False, True,  False, True,  Tracking.NONE),
+        ItemType.TRADED:        (True,  True,  False, True,  Tracking.NONE),
+        ItemType.CONSUMABLE:    (False, True,  False, True,  Tracking.NONE),
+        ItemType.SERVICE:       (False, True,  False, False, Tracking.NONE),
+    }
+    FLAG_FIELDS = ('is_sellable', 'is_purchasable', 'is_manufactured', 'is_stockable', 'tracking')
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -181,17 +215,43 @@ class Product(TenantModelMixin):
 
     lead_time_days = models.IntegerField(null=True, blank=True)
 
-    # ✅ NEW FIELDS from Part_Master_Final.xlsx
+    # Stock levels. min_stock_level is the reorder level: below it the item is flagged for replenishment.
     min_stock_level = models.DecimalField(
-        max_digits=15, decimal_places=2, null=True, blank=True
+        max_digits=15, decimal_places=2, null=True, blank=True,
+        help_text="Reorder level: below this the item is flagged for a work order or PO."
     )
     max_stock_level = models.DecimalField(
         max_digits=15, decimal_places=2, null=True, blank=True
     )
-    current_balance = models.DecimalField(
-        max_digits=15, decimal_places=2, null=True, blank=True,
-        help_text="Snapshot balance at time of import, not live inventory."
+    reorder_qty = models.DecimalField(
+        max_digits=15, decimal_places=3, null=True, blank=True,
+        help_text="Usual quantity to make or buy when the item falls below its reorder level."
     )
+
+    # ── Manufacturing (ERP1010) ─────────────────────────────
+    item_type = models.CharField(max_length=20, choices=ItemType.choices, default=ItemType.FINISHED, db_index=True)
+    is_sellable     = models.BooleanField(default=True,  help_text="Shown in quotations, OAs and invoices.")
+    is_purchasable  = models.BooleanField(default=False, help_text="Shown in purchase orders.")
+    is_manufactured = models.BooleanField(default=True,  help_text="Has a BOM and can have work orders.")
+    is_stockable    = models.BooleanField(default=True,  help_text="Kept in stock. False for services.")
+    tracking = models.CharField(max_length=10, choices=Tracking.choices, default=Tracking.BATCH)
+
+    # Bought in one unit, stocked in another: 1 purchase unit = purchase_conversion stock units.
+    purchase_unit = models.ForeignKey(
+        UnitOfMeasure, on_delete=models.SET_NULL, null=True, blank=True, related_name="purchase_products"
+    )
+    purchase_conversion = models.DecimalField(max_digits=12, decimal_places=4, default=1)
+
+    drawing_no   = models.CharField(max_length=100, blank=True)
+    drawing_rev  = models.CharField(max_length=20, blank=True)
+    drawing_file = models.FileField(upload_to="products/drawings/", blank=True, null=True)
+
+    # Costs are calculated, never typed: standard from the BOM/routing roll-up, average from stock receipts.
+    standard_cost = models.DecimalField(max_digits=15, decimal_places=4, default=0)
+    average_cost  = models.DecimalField(max_digits=15, decimal_places=4, default=0)
+
+    # Generic per-tenant attributes (model, size, rating, end connection, material, IBR ...), used for search and filters.
+    attributes = models.JSONField(default=dict, blank=True)
 
     is_active = models.BooleanField(default=True)
     is_locked = models.BooleanField(default=False)
@@ -219,10 +279,18 @@ class Product(TenantModelMixin):
         indexes = [
             models.Index(fields=["tenant", "part_no"]),
             models.Index(fields=["tenant", "name"]),
+            models.Index(fields=["tenant", "item_type"]),
         ]
 
     def __str__(self):
         return f"{self.part_no} - {self.name}"
+
+    def apply_type_defaults(self):
+        """Set the sellable/purchasable/manufactured/stockable flags and tracking from item_type."""
+        defaults = self.TYPE_DEFAULTS.get(self.item_type)
+        if defaults:
+            for field, value in zip(self.FLAG_FIELDS, defaults):
+                setattr(self, field, value)
 
     def _l2_prefix(self):
         """
@@ -315,6 +383,14 @@ class Product(TenantModelMixin):
             self.min_stock_level = abs(self.min_stock_level)
         if self.max_stock_level is not None:
             self.max_stock_level = abs(self.max_stock_level)
+        if self.reorder_qty is not None:
+            self.reorder_qty = abs(self.reorder_qty)
+        if not self.purchase_conversion or self.purchase_conversion <= 0:
+            self.purchase_conversion = 1
+        # A service is never kept in stock or tracked by batch.
+        if self.item_type == ItemType.SERVICE:
+            self.is_stockable = False
+            self.tracking = Tracking.NONE
 
         self.hsn_code = clean_str_field(self.hsn_code)
         self.barcode = clean_str_field(self.barcode)

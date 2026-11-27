@@ -9,6 +9,7 @@ from apps.products.models import (
     ProductCategory,
     UnitOfMeasure,
     ProductType,
+    ItemType,
 )
 
 
@@ -50,6 +51,24 @@ def clean_item_type(value):
     if val.lower() in JUNK_ITEM_TYPES:
         return ""
     return val
+
+
+# Old ERP "Item Type" codes (first letter) -> ERP1010 item type.
+# "O-Other" rows are mostly services (freight, testing, job-work charges).
+LEGACY_ITEM_TYPE_MAP = {
+    "F": ItemType.FINISHED,
+    "S": ItemType.SEMI_FINISHED,
+    "R": ItemType.RAW_MATERIAL,
+    "B": ItemType.BOUGHT_OUT,
+    "C": ItemType.CONSUMABLE,
+    "O": ItemType.SERVICE,
+}
+
+
+def map_item_type(legacy_code):
+    if not legacy_code:
+        return ItemType.FINISHED
+    return LEGACY_ITEM_TYPE_MAP.get(legacy_code.strip()[:1].upper(), ItemType.FINISHED)
 
 
 # ─────────────────────────────────────────────────────────
@@ -283,7 +302,7 @@ class Command(BaseCommand):
 
             # ── CREATE PRODUCT ───────────────────────────────
             try:
-                Product.objects.create(
+                product = Product(
                     tenant=tenant,
                     part_no=new_part_no,
                     legacy_part_no=old_part_no,
@@ -301,9 +320,12 @@ class Command(BaseCommand):
                     lead_time_days=lead_time,
                     min_stock_level=min_level,
                     max_stock_level=max_level,
-                    current_balance=balance,
+                    item_type=map_item_type(item_type),
                     created_by=user,
                 )
+                # Opening stock ("Balance") is loaded through the stock module, not stored on the item.
+                product.apply_type_defaults()
+                product.save()
 
                 created += 1
 

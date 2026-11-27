@@ -48,12 +48,16 @@ class ProductListSerializer(serializers.ModelSerializer):
     unit_symbol = serializers.CharField(source='unit.symbol', read_only=True)
     product_type_name = serializers.CharField(source='product_type.name', read_only=True)
     
+    item_type_display = serializers.CharField(source='get_item_type_display', read_only=True)
+
     class Meta:
         model = Product
         fields = [
             'id', 'part_no', 'legacy_part_no', 'name', 'category_name', 'unit_symbol',
             'product_type_name', 'default_sale_price', 'is_active',
-            'is_locked', 'created_at'
+            'is_locked', 'created_at',
+            'item_type', 'item_type_display', 'is_sellable', 'is_purchasable',
+            'is_manufactured', 'is_stockable', 'tracking', 'standard_cost',
         ]
 
 
@@ -94,7 +98,17 @@ class ProductSerializer(serializers.ModelSerializer):
         required=False,
         allow_null=True
     )
-    
+    purchase_unit_id = serializers.PrimaryKeyRelatedField(
+        queryset=UnitOfMeasure.objects.all(),
+        source='purchase_unit',
+        write_only=True,
+        required=False,
+        allow_null=True
+    )
+    purchase_unit_symbol = serializers.CharField(source='purchase_unit.symbol', read_only=True, default='')
+    item_type_display = serializers.CharField(source='get_item_type_display', read_only=True)
+    tracking_display = serializers.CharField(source='get_tracking_display', read_only=True)
+
     class Meta:
         model = Product
         fields = [
@@ -104,11 +118,37 @@ class ProductSerializer(serializers.ModelSerializer):
             'unit', 'unit_name', 'unit_symbol', 'unit_id',
             'hsn_code', 'brand', 'make', 'barcode',
             'weight', 'default_purchase_price', 'default_sale_price',
-            'lead_time_days', 'min_stock_level', 'max_stock_level', 'current_balance',
+            'lead_time_days', 'min_stock_level', 'max_stock_level', 'reorder_qty',
+            'item_type', 'item_type_display', 'is_sellable', 'is_purchasable',
+            'is_manufactured', 'is_stockable', 'tracking', 'tracking_display',
+            'purchase_unit', 'purchase_unit_id', 'purchase_unit_symbol', 'purchase_conversion',
+            'drawing_no', 'drawing_rev', 'drawing_file',
+            'standard_cost', 'average_cost', 'attributes',
             'is_active', 'is_locked', 'created_by', 'created_by_name',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'part_no', 'created_by', 'created_at', 'updated_at']
+        read_only_fields = [
+            'id', 'part_no', 'created_by', 'created_at', 'updated_at',
+            'purchase_unit', 'standard_cost', 'average_cost',
+        ]
+
+    def create(self, validated_data):
+        """Flags not sent by the form are filled from the item type's defaults."""
+        product = Product(**validated_data)
+        sent = set(self.initial_data.keys()) if hasattr(self, 'initial_data') else set()
+        given = {f: getattr(product, f) for f in Product.FLAG_FIELDS if f in sent}
+        product.apply_type_defaults()
+        for field, value in given.items():
+            setattr(product, field, value)
+        product.save()
+        return product
+
+    def validate_attributes(self, value):
+        if value in (None, ''):
+            return {}
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Attributes must be a set of name: value pairs.")
+        return value
 
     def get_category_path(self, obj):
         if not obj.category:
@@ -172,4 +212,5 @@ class ProductSearchSerializer(serializers.ModelSerializer):
             "brand",
             "make",
             "lead_time_days",
+            "item_type",
         ]
