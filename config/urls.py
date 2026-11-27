@@ -38,6 +38,7 @@ urlpatterns = [
     path('api/logistics/dashboard/', include('apps.logistics_dashboard.urls')),
     path('api/vendors/',   include('apps.vendors.urls')),
     path('api/engineering/', include('apps.engineering.urls')),
+    path('api/stock/', include('apps.stock.urls')),
     path('api/support/', include('apps.support.urls')),
     path('api/hr/', include('apps.hr.urls')),
 ]
