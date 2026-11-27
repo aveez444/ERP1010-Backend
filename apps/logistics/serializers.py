@@ -350,6 +350,9 @@ class BackOrderSerializer(serializers.ModelSerializer):
 
     def get_linked_open_sites(self, obj):
         """Get linked open sites summary"""
+        # ERP1010: field service (open sites) is not part of this ERP.
+        if not hasattr(obj, 'linked_open_sites'):
+            return []
         try:
             sites = obj.linked_open_sites.all()
             return [
@@ -524,118 +527,10 @@ class BackOrderSerializer(serializers.ModelSerializer):
                 resolved_by=request.user if request and request.user else None
             )
 
-        # 3. Process Open Site tracking if requires_site_visit is True
-        if back_order.requires_site_visit:
-            self._handle_open_site_rollup(back_order, site_details, request)
+        # 3. Open Site tracking (field service) is not part of ERP1010, so requires_site_visit is stored only.
         
         return back_order
 
-    def _handle_open_site_rollup(self, back_order, site_details, request):
-        """Roll up multiple dispatches for the same customer/site into OpenSite"""
-        from apps.field_service.models import OpenSite
-        order = back_order.order
-        customer = None
-        try:
-            customer = order.oa.quotation.enquiry.customer
-        except Exception:
-            pass
-
-        if not customer:
-            return
-
-        shipping_snapshot = (order.oa.shipping_snapshot or {}) if hasattr(order, 'oa') and order.oa else {}
-        site_address = (
-            site_details.get('site_address') or 
-            shipping_snapshot.get('address_line') or 
-            getattr(customer, 'address', '') or 
-            'Client Site Location'
-        )
-        site_city = (
-            site_details.get('site_city') or 
-            shipping_snapshot.get('city') or 
-            getattr(customer, 'city', '') or 
-            ''
-        )
-        region = (
-            site_details.get('region') or 
-            getattr(customer, 'region', 'WEST')
-        )
-        contact_person = (
-            site_details.get('contact_person') or 
-            shipping_snapshot.get('contact_name') or 
-            getattr(customer, 'contact_person', '') or 
-            ''
-        )
-        contact_phone = (
-            site_details.get('contact_phone') or 
-            shipping_snapshot.get('contact_number') or 
-            getattr(customer, 'phone', '') or 
-            ''
-        )
-        contact_email = (
-            site_details.get('contact_email') or 
-            shipping_snapshot.get('contact_email') or 
-            getattr(customer, 'email', '') or 
-            ''
-        )
-
-        # Collect line items summary from this dispatch
-        new_items = []
-        for line in back_order.line_items.all():
-            new_items.append({
-                'back_order_number': back_order.back_order_number,
-                'description': line.description or line.customer_part_no or 'Product Item',
-                'quantity': float(line.quantity_dispatching),
-                'unit': line.unit or 'NOS',
-                'dispatch_date': str(back_order.expected_dispatch_date or timezone.localdate())
-            })
-
-        # Match active OpenSite for this customer & tenant
-        active_site = (
-            OpenSite.objects.filter(
-                tenant=back_order.tenant,
-                customer=customer,
-                order=order,
-                status__in=['OPEN', 'TICKET_RAISED']
-            ).first()
-        )
-
-        if not active_site and site_address:
-            active_site = OpenSite.objects.filter(
-                tenant=back_order.tenant,
-                customer=customer,
-                status__in=['OPEN', 'TICKET_RAISED']
-            ).first()
-
-        if active_site:
-            active_site.dispatches.add(back_order)
-            existing_summary = list(active_site.products_summary or [])
-            active_site.products_summary = existing_summary + new_items
-            if site_details.get('target_visit_date'):
-                active_site.target_visit_date = site_details['target_visit_date']
-            if site_details.get('notes'):
-                active_site.notes = f"{active_site.notes}\n{site_details['notes']}".strip()
-            active_site.save()
-        else:
-            site = OpenSite.objects.create(
-                tenant=back_order.tenant,
-                customer=customer,
-                site_name=site_details.get('site_name') or f"{customer.company_name} Site",
-                site_address=site_address,
-                site_city=site_city,
-                region=region,
-                order=order,
-                primary_back_order=back_order,
-                products_summary=new_items,
-                contact_person=contact_person,
-                contact_phone=contact_phone,
-                contact_email=contact_email,
-                target_visit_date=site_details.get('target_visit_date') or None,
-                notes=site_details.get('notes', ''),
-                created_by=request.user if request and request.user else None
-            )
-            site.dispatches.add(back_order)
-    
     def update(self, instance, validated_data):
         """Only allow updates when PENDING"""
         if instance.status != 'PENDING':
@@ -966,4 +861,4 @@ class DispatchSummarySerializer(serializers.Serializer):
 
 
 # Import for model aggregation
-from django.db import models
+from django.db import models

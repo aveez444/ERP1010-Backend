@@ -72,14 +72,3 @@ class CompanyMembershipTests(TestCase):
                                        content_type='application/json').status_code, 403)   # wrong company, as before
         r = Client().post('/api/accounts/forgot-password/', {'email': 'nobody@example.com'}, content_type='application/json')
         self.assertNotIn(r.status_code, (401, 403))
-
-    def test_finance_api_key_still_works_without_a_company_header(self):
-        from apps.finance import access, apikeys
-        from apps.finance.models_ext import FinanceRole
-        access.ensure_roles(self.a)
-        role = FinanceRole.objects.get(tenant=self.a, name='Administrator')
-        _, raw = apikeys.create(self.a, self.alice, 'Test program', role)
-        r = Client().get('/api/finance/dashboard/', HTTP_AUTHORIZATION=f'ApiKey {raw}')
-        self.assertEqual(r.status_code, 200, r.content[:300])
-        r = Client().get('/api/finance/dashboard/', HTTP_AUTHORIZATION=f'ApiKey {raw}', HTTP_X_TENANT_ID=str(self.b.id))
-        self.assertIn(r.status_code, (401, 403))

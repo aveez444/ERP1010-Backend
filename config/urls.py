@@ -37,18 +37,8 @@ urlpatterns = [
     path('api/logistics/', include('apps.logistics.urls')),
     path('api/logistics/dashboard/', include('apps.logistics_dashboard.urls')),
     path('api/vendors/',   include('apps.vendors.urls')),
-    path('api/inventory/', include('apps.inventory.urls')),
-    path('api/purchase/',  include('apps.purchase.urls')),
-    path('api/qc/',        include('apps.qc.urls')),
-    # Add to your main urlpatterns:
-    path('api/projects/', include('apps.projects.urls')),
-    path('api/engineering/', include('apps.engineering.urls')),
-    path('api/mrp/', include('apps.mrp.urls')),
-    path('api/production/', include('apps.production.urls')),
-    path('api/finance/', include('apps.finance.urls')),
-    path('api/field-service/', include('apps.field_service.urls')),
     path('api/support/', include('apps.support.urls')),
     path('api/hr/', include('apps.hr.urls')),
 ]
 
-urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

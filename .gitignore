@@ -31,3 +31,8 @@ staticfiles/
 .DS_Store
 Thumbs.db
 
+# Real company data (customer, vendor, part master files) - keep out of git
+data_imports/
+*.xlsx
+*.xls
+*.csv

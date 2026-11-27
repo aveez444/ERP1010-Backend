@@ -393,12 +393,8 @@ class SalesInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
         # Update order invoice status
         _update_order_invoice_status(invoice.order)
 
-        # Finance: book the Sales voucher (queued with the reason if Finance cannot post it yet)
-        from apps.finance import erp_link
-        doc = erp_link.notify(erp_link.on_sales_invoice_confirmed, invoice, request.user)
-
-        return Response({'message': 'Invoice confirmed successfully.',
-                         'finance': {'status': doc.status, 'note': doc.error} if doc else None})
+        # ERP1010: no Finance module yet, so no Sales voucher is booked here.
+        return Response({'message': 'Invoice confirmed successfully.', 'finance': None})
 
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None):
@@ -412,10 +408,7 @@ class SalesInvoiceViewSet(ModelPermissionMixin, TenantModelViewSet):
                     'Only managers can cancel a confirmed invoice.'
                 )
 
-        # Finance: reverse the Sales voucher first. If it cannot be reversed (a receipt is settled against
-        # this bill) the cancel stops here with the reason, so the books and the ERP never disagree.
-        from apps.finance import erp_link
-        erp_link.on_sales_invoice_cancelled(invoice, request.user, f'Invoice {invoice.invoice_number} cancelled in Logistics')
+        # ERP1010: no Finance module yet, so there is no Sales voucher to reverse.
 
         invoice.status = 'CANCELLED'
         invoice.save(update_fields=['status'])
@@ -448,7 +441,6 @@ class BackOrderViewSet(ModelPermissionMixin, TenantModelViewSet):
         ).prefetch_related(
             'line_items__oa_line_item',
             'short_supplies',
-            'linked_open_sites',
         )
 
         tenant_user = _get_tenant_user(self.request)
@@ -1509,4 +1501,4 @@ from django.template.loader import render_to_string
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = f'{disposition}; filename="{invoice.invoice_number}.pdf"'
         return response
-"""
+"""

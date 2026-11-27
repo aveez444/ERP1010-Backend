@@ -59,15 +59,6 @@ INSTALLED_APPS = [
     'apps.logistics',
     'apps.logistics_dashboard',
     'apps.vendors',
-    'apps.inventory',
-    'apps.purchase',
-    'apps.qc',
-    'apps.projects',
-    'apps.engineering',
-    'apps.mrp',
-    'apps.production',
-    'apps.finance',
-    'apps.field_service',
     'apps.support',
     'apps.hr',              # HR V1 — self-contained: own URLs (/api/hr/), no middleware, no changes to other apps
 
@@ -86,7 +77,6 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'core.tenant_middleware.TenantMiddleware',
-    'apps.finance.middleware.FinanceTimezoneMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -115,7 +105,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': config('DB_NAME', default='apocorp_test_db'),
+        'NAME': config('DB_NAME', default='erp1010_db'),
         'USER': config('DB_USER', default='postgres'),
         'PASSWORD': config('DB_PASSWORD', default='1'),
         'HOST': config('DB_HOST', default='localhost'),
@@ -152,7 +142,6 @@ CORS_ALLOW_HEADERS = [
     "x-csrftoken",
     "x-requested-with",
     "x-tenant-id",  # VERY IMPORTANT
-    "x-api-key",    # Finance API keys (Finance → Settings → API & webhooks)
 ]
 
 CORS_ALLOW_CREDENTIALS = True
@@ -171,7 +160,6 @@ USE_TZ = True
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'apps.finance.apikeys.ApiKeyAuthentication',   # only answers on /api/finance/; everything else ignores it
         'core.authentication.TenantMemberJWTAuthentication',   # JWT + "this login belongs to the X-Tenant-ID company"
     ),
     'DEFAULT_PERMISSION_CLASSES': (
@@ -228,11 +216,8 @@ if _dotenv.exists():
             _k, _v = _line.split('=', 1)
             os.environ.setdefault(_k.strip(), _v.strip())
 
-FINANCE_TIME_ZONE = 'Asia/Kolkata'   # Finance requests use Indian time; the rest of the ERP keeps TIME_ZONE
 HR_TIME_ZONE = 'Asia/Kolkata'        # same for HR (attendance days, leave dates, payroll months)
 # Admin "user" page sends one form field per ticked permission; the ERP has 1,100+ permissions,
 # so Django's default limit of 1,000 fields refused "select all" (TooManyFieldsSent).
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
-FINANCE_PUBLIC_URL = config('FINANCE_PUBLIC_URL', default='').rstrip('/')
-FINANCE_BACKUP_DIR = config('FINANCE_BACKUP_DIR', default=str(Path(__file__).resolve().parents[2] / 'backups'))
 EMAIL_TIMEOUT = 20

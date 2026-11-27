@@ -315,16 +315,7 @@ class BackOrder(TenantModelMixin):
     purpose = models.CharField(
         max_length=30, choices=PURPOSE_CHOICES, default='PRODUCT_DISPATCH'
     )
-    linked_ticket = models.ForeignKey(
-        'field_service.ServiceTicket', on_delete=models.SET_NULL,
-        null=True, blank=True, related_name='back_orders',
-        help_text='Linked service ticket when purpose is SERVICE_SPARES'
-    )
-    linked_contract = models.ForeignKey(
-        'field_service.ServiceContract', on_delete=models.SET_NULL,
-        null=True, blank=True, related_name='back_orders',
-        help_text='Linked service contract when purpose is SERVICE_SPARES'
-    )
+    # ERP1010: linked_ticket / linked_contract (field_service) removed; field service is not part of this ERP.
 
     created_by = models.ForeignKey(
         User, on_delete=models.SET_NULL,
@@ -491,4 +482,4 @@ class BackOrderLineItem(models.Model):
             f"{self.description} × {self.quantity_dispatching}"
         )
     
-from .einvoice_models import TenantGSPConfig, EInvoiceRecord  # noqa
+from .einvoice_models import TenantGSPConfig, EInvoiceRecord  # noqa
