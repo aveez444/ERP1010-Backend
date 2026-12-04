@@ -77,7 +77,11 @@ class JobWorkOrder(TenantModelMixin):
     rate = models.DecimalField(max_digits=12, decimal_places=2, help_text="Job-work charge per good piece.")
     tax_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('12.00'))
     expected_return_date = models.DateField(null=True, blank=True)
-    work_order_ref = models.CharField(max_length=60, blank=True, help_text="Production work order (Phase 4).")
+    work_order_ref = models.CharField(max_length=60, blank=True, help_text="Free-text reference (customer order, etc.).")
+    work_order = models.ForeignKey('production.WorkOrder', on_delete=models.PROTECT, null=True, blank=True,
+                                   related_name='job_work_orders', help_text="Work order this job work is a step of.")
+    wo_operation = models.ForeignKey('production.WOOperation', on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name='job_work_orders')
     status = models.CharField(max_length=10, choices=JWOStatus.choices, default=JWOStatus.OPEN)
     instructions = models.TextField(blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
@@ -216,6 +220,8 @@ class ReceiptLine(models.Model):
     output_batch = models.ForeignKey('stock.Batch', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
     output_rate = models.DecimalField(max_digits=15, decimal_places=4, default=0, help_text="Cost per good piece received.")
     charge = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    material_value = models.DecimalField(max_digits=18, decimal_places=2, default=0,
+                                         help_text="Value of the input consumed for good pieces + process loss.")
     debit_note = models.ForeignKey('purchase.VendorDebitNote', on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='+')
 

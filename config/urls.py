@@ -41,6 +41,7 @@ urlpatterns = [
     path('api/stock/', include('apps.stock.urls')),
     path('api/purchase/',  include('apps.purchase.urls')),
     path('api/jobwork/',   include('apps.jobwork.urls')),
+    path('api/production/', include('apps.production.urls')),
     path('api/support/', include('apps.support.urls')),
     path('api/hr/', include('apps.hr.urls')),
 ]

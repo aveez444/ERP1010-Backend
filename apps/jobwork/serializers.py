@@ -41,14 +41,19 @@ class JobWorkOrderSerializer(serializers.ModelSerializer):
     output_name = serializers.CharField(source='output_item.name', read_only=True)
     created_by_name = serializers.SerializerMethodField()
     progress = serializers.SerializerMethodField()
+    work_order_number = serializers.CharField(source='work_order.wo_number', read_only=True, default='')
+    wo_step = serializers.SerializerMethodField()
+    default_from = serializers.SerializerMethodField()
+    default_to = serializers.SerializerMethodField()
 
     class Meta:
         model = JobWorkOrder
         fields = ['id', 'jwo_number', 'vendor_id', 'vendor_name', 'process_type_id', 'process_name', 'bom_operation_id',
                   'input_item_id', 'input_part_no', 'input_name', 'input_tracking', 'output_item_id', 'output_part_no',
                   'output_name', 'quantity', 'rate', 'tax_pct', 'expected_return_date', 'work_order_ref', 'status',
-                  'instructions', 'created_by_name', 'created_at', 'progress']
-        read_only_fields = ['id', 'jwo_number', 'status', 'created_at']
+                  'instructions', 'created_by_name', 'created_at', 'progress', 'work_order', 'work_order_number',
+                  'wo_step', 'default_from', 'default_to']
+        read_only_fields = ['id', 'jwo_number', 'status', 'created_at', 'work_order']
 
     def get_created_by_name(self, obj):
         u = obj.created_by
@@ -56,6 +61,27 @@ class JobWorkOrderSerializer(serializers.ModelSerializer):
 
     def get_progress(self, obj):
         return services.order_progress(obj)
+
+    def get_wo_step(self, obj):
+        op = obj.wo_operation
+        return f"Op {op.sequence} {op.name}" if op else ''
+
+    def _wip(self, obj):
+        from apps.stock.services import default_warehouse
+        return str(default_warehouse(obj.tenant, 'WIP').pk)
+
+    def get_default_from(self, obj):
+        # Work-order job work goes out of WIP (the order's material / unfinished pieces wait there)
+        return self._wip(obj) if obj.work_order_id else None
+
+    def get_default_to(self, obj):
+        # Back to WIP when another outside step follows, else to the order's finished-goods location
+        if not obj.work_order_id or not obj.wo_operation_id:
+            return None
+        later = obj.work_order.operations.filter(sequence__gt=obj.wo_operation.sequence).exists()
+        if later:
+            return self._wip(obj)
+        return str(obj.work_order.output_to_id) if obj.work_order.output_to_id else None
 
     def validate(self, attrs):
         for f in ('input_item', 'output_item'):

@@ -87,6 +87,9 @@ def create_challan(order, data, user=None):
                                    hsn_code=getattr(item, 'hsn_code', '') or '')
         if item.pk == order.input_item_id:
             sent_input += qty
+    if order.work_order_id:
+        from apps.production.services import on_job_work_challan
+        on_job_work_challan(challan)
     return challan
 
 
@@ -210,11 +213,12 @@ def create_receipt(order, data, user=None):
                 stock.receive(tenant, order.output_item, to_wh, good, out_rate, batch=out_batch,
                               mtype=MovementType.JOB_WORK, ref=ref, user=user,
                               remarks=f"Back from {order.vendor.name} ({ch.challan_number})")
-                rl.output_batch, rl.output_rate, rl.charge = out_batch, out_rate, charge
+                rl.output_batch, rl.output_rate, rl.charge, rl.material_value = out_batch, out_rate, charge, material_value
                 charge_total += charge
             elif loss > 0:
-                stock.issue(tenant, cl.item, jw_loc, loss, batch=cl.batch, mtype=MovementType.SCRAP, ref=ref, user=user,
-                            remarks=f"Process loss at {order.vendor.name}")
+                lost = stock.issue(tenant, cl.item, jw_loc, loss, batch=cl.batch, mtype=MovementType.SCRAP, ref=ref, user=user,
+                                   remarks=f"Process loss at {order.vendor.name}")
+                rl.material_value = -lost.value
 
             # Spoiled by the job worker: written off here, recovered from them by debit note
             if jwr > 0:
@@ -254,6 +258,9 @@ def create_receipt(order, data, user=None):
     receipt.save(update_fields=['charge_amount', 'tax_amount'])
     for ch in JobWorkChallan.objects.filter(pk__in=touched):
         _refresh_challan_status(ch)
+    if order.work_order_id:
+        from apps.production.services import on_job_work_receipt
+        on_job_work_receipt(receipt)
     return receipt
 
 
