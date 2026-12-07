@@ -12,5 +12,7 @@ urlpatterns = [
     path('operators/', views.OperatorsView.as_view()),
     path('shop-floor/', views.ShopFloorView.as_view()),
     path('reports/yield/', views.YieldReportView.as_view()),
+    path('planning/mrp/', views.MRPView.as_view()),
+    path('planning/capacity/', views.CapacityView.as_view()),
     path('', include(router.urls)),
 ]

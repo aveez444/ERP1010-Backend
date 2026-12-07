@@ -454,6 +454,11 @@ def receive_output(wo, data, user=None):
         wh = wip_location(wo.tenant)              # waits in WIP for the outside step (e.g. painting)
     else:
         wh = data.get('warehouse') or wo.output_to or stock.default_warehouse(wo.tenant)
+    qc_destination = None
+    if shape != 'trailing_jw' and good > 0:
+        from apps.quality.services import final_inspection_required
+        if final_inspection_required(wo.tenant, wo.item):   # wait in quarantine; the QC decision moves them on
+            qc_destination, wh = wh, stock.default_warehouse(wo.tenant, WarehouseKind.QUARANTINE)
     rc = ProductionReceipt.objects.create(
         tenant=wo.tenant, receipt_number=stock.next_doc_no(wo.tenant, 'PR', ProductionReceipt, 'receipt_number'),
         work_order=wo, receipt_date=data.get('receipt_date') or timezone.localdate(), good_qty=good, scrap_qty=scrap,
@@ -501,6 +506,9 @@ def receive_output(wo, data, user=None):
     rc.batch, rc.unit_cost = batch, unit
     rc.material_value, rc.conversion_value, rc.overhead_value = material.quantize(Q2), conversion.quantize(Q2), overhead.quantize(Q2)
     rc.save(update_fields=['batch', 'unit_cost', 'material_value', 'conversion_value', 'overhead_value'])
+    if qc_destination is not None:
+        from apps.quality.services import on_production_receipt
+        on_production_receipt(rc, qc_destination, user)
     refresh_progress(wo)
     return rc
 

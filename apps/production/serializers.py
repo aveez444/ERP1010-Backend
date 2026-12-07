@@ -189,10 +189,17 @@ class ReceiptSerializer(serializers.ModelSerializer):
         model = ProductionReceipt
         fields = ['id', 'receipt_number', 'receipt_date', 'good_qty', 'scrap_qty', 'scrap_reason', 'warehouse',
                   'warehouse_code', 'batch', 'batch_no', 'heat_no', 'material_value', 'conversion_value', 'overhead_value',
-                  'unit_cost', 'remarks', 'created_by_name', 'created_at']
+                  'unit_cost', 'remarks', 'created_by_name', 'created_at', 'qc_lot']
+
+    qc_lot = serializers.SerializerMethodField()
 
     def get_created_by_name(self, obj):
         return _name(obj.created_by)
+
+    def get_qc_lot(self, obj):
+        lot = obj.inspection_lots.first()
+        return {'id': str(lot.pk), 'lot_no': lot.lot_no, 'status': lot.status, 'decision': lot.decision,
+                'accepted_qty': lot.accepted_qty, 'rejected_qty': lot.rejected_qty} if lot else None
 
 
 class MovementSerializer(serializers.ModelSerializer):

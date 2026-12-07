@@ -307,6 +307,9 @@ def submit_grn(grn, user):
     grn.save()
     if not qc:
         update_po_receipt_status(grn)
+    else:
+        from apps.quality.services import on_grn_submitted   # one incoming inspection lot per stocked line
+        on_grn_submitted(grn, user)
     return grn
 
 
@@ -357,6 +360,8 @@ def inspect_grn(grn, results, user):
     grn.inspected_by, grn.inspected_at = user, timezone.now()
     grn.save(update_fields=['status', 'inspected_by', 'inspected_at'])
     update_po_receipt_status(grn)
+    from apps.quality.services import sync_grn   # close inspection lots decided here on the GRN screen
+    sync_grn(grn, user)
     return grn
 
 

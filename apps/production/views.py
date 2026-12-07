@@ -14,7 +14,9 @@ from apps.hr.models import Employee
 from apps.stock.models import StockBalance, WarehouseKind
 from core.viewsets import TenantModelViewSet
 
-from . import services
+from apps.products.models import Product
+
+from . import planning, services
 from .models import OpMode, ProductionLog, WOOperation, WOStatus, WorkOrder
 from .serializers import (LogCreateSerializer, MoveInput, MovementSerializer, ProductionLogSerializer, ReceiptSerializer,
                           ReceiveInput, SendJobWorkInput, SetOperationInput, WorkOrderListSerializer, WorkOrderSerializer)
@@ -365,6 +367,46 @@ class DashboardView(APIView):
                                                   'by_work_centre': list(by_wc.values())},
             'wip_value': round(wip_value, 2), 'recently_closed': closed,
         })
+
+
+class MRPView(APIView):
+    """GET: run MRP now (nothing stored). POST {lines: [{item, quantity, need_date, order_by, sales_ref}]}: create
+    draft work orders (make) and one purchase indent (buy). Managers only for POST."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(services._jsonable(planning.run_mrp(request.tenant)))
+
+    def post(self, request):
+        _require_manager(request)
+        raw = request.data.get('lines') or []
+        if not raw:
+            raise ValidationError({'detail': "Choose the lines to convert."})
+        ids = [l.get('item') for l in raw]
+        items = {str(p.pk): p for p in Product.objects.filter(tenant=request.tenant, pk__in=ids).select_related('unit')}
+        lines = []
+        for l in raw:
+            item = items.get(str(l.get('item')))
+            if not item:
+                raise ValidationError({'detail': f"Unknown item {l.get('item')}."})
+            lines.append({'item': item, 'quantity': l.get('quantity'), 'need_date': _date(l.get('need_date')),
+                          'order_by': _date(l.get('order_by')), 'sales_ref': (l.get('sales_ref') or '')[:80]})
+        try:
+            out = planning.convert(request.tenant, lines, request.user)
+        except (planning.PlanningError, services.ProductionError) as e:
+            raise _err(e)
+        return Response(services._jsonable(out), status=201)
+
+
+class CapacityView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        try:
+            weeks = min(max(int(request.query_params.get('weeks', 6)), 1), 26)
+        except ValueError:
+            weeks = 6
+        return Response(services._jsonable(planning.capacity_load(request.tenant, weeks)))
 
 
 class YieldReportView(APIView):

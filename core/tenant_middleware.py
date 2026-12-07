@@ -19,6 +19,8 @@ class TenantMiddleware:
             '/api/accounts/forgot-password/',
             '/api/accounts/validate-reset-token/',
             '/api/accounts/reset-password/',
+            # Public check of a test certificate (the QR code on it); the token identifies the company
+            '/api/quality/verify/',
         ]
         
         # Check if current path is public
